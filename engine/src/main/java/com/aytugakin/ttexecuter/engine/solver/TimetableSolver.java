@@ -1,0 +1,84 @@
+package com.aytugakin.ttexecuter.engine.solver;
+
+import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.solver.SolutionManager;
+import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.composite.UnionMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.RuinRecreateMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.SwapMoveSelectorConfig;
+import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
+import ai.timefold.solver.core.config.solver.SolverConfig;
+import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
+import com.aytugakin.ttexecuter.engine.domain.Lesson;
+import com.aytugakin.ttexecuter.engine.domain.Timetable;
+import java.time.Duration;
+import java.util.List;
+import java.util.function.Supplier;
+
+public final class TimetableSolver {
+
+    private TimetableSolver() {}
+
+    /** Uses the whole time limit to improve the timetable. The result may still be infeasible: check it. */
+    public static Timetable solve(Timetable problem, Duration limit) {
+        return solve(problem, new TerminationConfig().withSpentLimit(limit));
+    }
+
+    /** Stops at the first valid timetable, or at the time limit. */
+    public static Timetable solveUntilFeasible(Timetable problem, Duration limit) {
+        return solve(problem, new TerminationConfig().withSpentLimit(limit).withBestScoreFeasible(true));
+    }
+
+    /** Recalculates the score of a timetable that was built or edited by hand. */
+    public static HardSoftScore score(Timetable timetable) {
+        timetable.getLessons().forEach(Lesson::acceptCurrentPlace);
+        return withOurClassLoader(() -> SolutionManager
+                .<Timetable, HardSoftScore>create(SolverFactory.<Timetable>create(config())).update(timetable));
+    }
+
+    private static Timetable solve(Timetable problem, TerminationConfig termination) {
+        problem.getLessons().forEach(Lesson::acceptCurrentPlace);
+        return withOurClassLoader(() -> SolverFactory
+                .<Timetable>create(config().withTerminationConfig(termination)).buildSolver().solve(problem));
+    }
+
+    /**
+     * Timefold looks our classes up through the calling thread's context class loader, which on pool threads
+     * may not see them, so ours is put in place while it works.
+     */
+    private static <T> T withOurClassLoader(Supplier<T> work) {
+        Thread thread = Thread.currentThread();
+        ClassLoader original = thread.getContextClassLoader();
+        thread.setContextClassLoader(TimetableSolver.class.getClassLoader());
+        try {
+            return work.get();
+        } finally {
+            thread.setContextClassLoader(original);
+        }
+    }
+
+    private static SolverConfig config() {
+        return new SolverConfig()
+                .withSolutionClass(Timetable.class)
+                .withEntityClasses(Lesson.class)
+                .withConstraintProviderClass(TimetableConstraints.class)
+                .withRandomSeed(0L)
+                .withPhases(new ConstructionHeuristicPhaseConfig(), localSearch());
+    }
+
+    /**
+     * Adds two moves to the usual ones. Swapping only the times lets full weeks be rearranged without
+     * disturbing rooms; tearing out some lessons and replacing them escapes dead ends in tight timetables.
+     */
+    private static LocalSearchPhaseConfig localSearch() {
+        LocalSearchPhaseConfig phase = new LocalSearchPhaseConfig();
+        phase.setMoveSelectorConfig(new UnionMoveSelectorConfig(List.of(
+                new ChangeMoveSelectorConfig(),
+                new SwapMoveSelectorConfig(),
+                new SwapMoveSelectorConfig().withVariableNameIncludes("start"),
+                new RuinRecreateMoveSelectorConfig().withVariableName("start").withFixedProbabilityWeight(0.02))));
+        return phase;
+    }
+}
