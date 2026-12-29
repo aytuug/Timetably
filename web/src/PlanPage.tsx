@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { writeBackup } from './backup'
 import { DataTab } from './DataTab'
-import { download } from './download'
+import { diagnose, type Diagnosis } from './diagnose'
+import { download } from './files'
 import { errorText } from './labels'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, timetableOf, withMove, type Plan } from './plan'
@@ -45,6 +47,8 @@ export function PlanPage({ id }: { id: string }) {
   }, [id])
 
   const timetable = useMemo(() => plan && timetableOf(plan), [plan])
+  const input = plan?.input
+  const diagnosis = useMemo(() => input && diagnose(input), [input])
   const solving = solvingSince !== undefined
 
   useEffect(() => {
@@ -181,10 +185,12 @@ export function PlanPage({ id }: { id: string }) {
         </div>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
+      {!draft && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
 
       {tab === 'data' ? (
         <>
-          <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving} />
+          <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving}
+            onBackup={() => download(`${plan.input.name} - Yedek`, writeBackup([plan]), 'json')} />
           {draft && (
             <div className="savebar">
               {problems.length > 0 && (
@@ -199,7 +205,7 @@ export function PlanPage({ id }: { id: string }) {
           )}
         </>
       ) : timetable ? (
-        <TimetableTab input={plan.input} timetable={timetable} locked={solving}
+        <TimetableTab input={plan.input} timetable={timetable} locked={solving} diagnosis={diagnosis!}
           onMove={(place, pinned) => commit(plan, withMove(plan, place, pinned))} />
       ) : (
         <p className="empty">
@@ -209,6 +215,20 @@ export function PlanPage({ id }: { id: string }) {
         </p>
       )}
     </div>
+  )
+}
+
+const SHOWN = 6
+
+function Obstacles({ diagnosis: { obstacles } }: { diagnosis: Diagnosis }) {
+  return (
+    <section className="obstacles" aria-label="Neden çözüm yok?">
+      <h2>Bu verilerle kurallara tam uyan bir program yok</h2>
+      <ul>
+        {obstacles.slice(0, SHOWN).map(o => <li key={o.problem}>{o.problem} <span>{o.fix}</span></li>)}
+        {obstacles.length > SHOWN && <li>ve {obstacles.length - SHOWN} neden daha</li>}
+      </ul>
+    </section>
   )
 }
 

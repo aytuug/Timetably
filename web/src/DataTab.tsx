@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { DEFAULT_WEIGHTS, weightOf } from './solver/evaluate'
 import type { Grid, PlanInput, RoomType, Section, Slot, Weight } from './types'
-import { download } from './download'
-import { ImportButton } from './ImportButton'
+import { download } from './files'
+import { ImportButton, readExcel } from './ImportButton'
 import { ADJUSTABLE_RULES, ALL_DAYS, DAYS, ROOM_TYPES, RULES } from './labels'
 import { mergeImported, newId, parseMeetings, time } from './logic'
 
@@ -10,7 +10,11 @@ type Props = { input: PlanInput; onChange: (input: PlanInput) => void }
 
 const TABS = { general: 'Genel', teachers: 'Öğretmenler', rooms: 'Mekânlar', groups: 'Gruplar', sections: 'Dersler', rules: 'Kurallar' }
 
-export function DataTab({ saved, input, onChange, disabled }: Props & { saved: PlanInput; disabled: boolean }) {
+export function DataTab({ saved, input, onChange, disabled, onBackup }: Props & {
+  saved: PlanInput
+  disabled: boolean
+  onBackup: () => void
+}) {
   const [tab, setTab] = useState<keyof typeof TABS>('general')
   const [imports, setImports] = useState(0)
   const Editor = { general: General, teachers: Teachers, rooms: Rooms, groups: Groups, sections: Sections, rules: Rules }[tab]
@@ -29,10 +33,13 @@ export function DataTab({ saved, input, onChange, disabled }: Props & { saved: P
         <button onClick={async () => download(`${saved.name} - Veriler`, (await import('./excel/data')).dataWorkbook(saved))}>
           Kayıtlı verileri Excel'e al
         </button>
-        <ImportButton label="Excel'den yükle" disabled={disabled} onRead={read => {
+        <ImportButton label="Excel'den yükle" accept=".xlsx" read={readExcel} disabled={disabled} onRead={read => {
           onChange(mergeImported(read, input))
           setImports(imports + 1)
         }} />
+        <button onClick={onBackup} title="Program, sabit dersler ve kurallar dahil her şey. Ana sayfadaki “Yedekten aç” ile geri yüklenir.">
+          Yedek indir
+        </button>
         {imports > 0 && <p className="hint" role="status">Excel'deki veriler alındı. Gözden geçirip kaydet.</p>}
       </div>
       <fieldset disabled={disabled}>

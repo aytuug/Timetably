@@ -82,6 +82,12 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .results tbody tr:last-child > * { font-weight: 600; }
 
 .plan { padding: 0 1.25rem 5rem; }
+.obstacles { background: var(--sheet); border: 1px solid var(--bad); border-radius: 8px; padding: 0.9rem 1.1rem; margin-bottom: 1rem; display: grid; gap: 0.5rem; }
+.obstacles h2 { color: var(--bad); }
+.obstacles ul { list-style: disc; padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.obstacles li { max-width: 90ch; }
+.obstacles span { color: var(--muted); }
+.hint ul { list-style: disc; padding-left: 1.2rem; }
 .plan > .error { margin-bottom: 1rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.1rem; padding: 0.9rem 0; }
 .bar .actions { margin-left: auto; }

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Footer, Highlights } from './About'
-import { download } from './download'
-import { ImportButton } from './ImportButton'
+import { readBackup, writeBackup, type Restored } from './backup'
+import { download } from './files'
+import { ImportButton, readExcel } from './ImportButton'
 import { errorText } from './labels'
 import { EMPTY_PLAN } from './logic'
 import { timetableOf, type Plan } from './plan'
@@ -22,11 +23,20 @@ export function PlanList() {
   async function open(input: PlanInput | Promise<PlanInput>) {
     setBusy(true)
     try {
-      location.hash = `#/plan/${(await createPlan(await input)).id}`
+      location.hash = `#/plan/${(await createPlan({ input: await input })).id}`
     } catch (e) {
       setError(errorText(e))
       setBusy(false)
     }
+  }
+
+  async function restore(backups: Restored[]) {
+    if (!backups.length) return
+    let id = ''
+    // The first one is saved last, to be at the top of the list.
+    for (const backup of [...backups].reverse()) id = (await createPlan(backup)).id
+    if (backups.length === 1) location.hash = `#/plan/${id}`
+    else await load()
   }
 
   async function remove(plan: Plan) {
@@ -49,7 +59,8 @@ export function PlanList() {
         <h2>Başla</h2>
         <div className="actions">
           <button className="primary" disabled={busy} onClick={() => open(EMPTY_PLAN)}>Yeni plan</button>
-          <ImportButton label="Excel'den al" disabled={busy} onRead={open} />
+          <ImportButton label="Excel'den al" accept=".xlsx" disabled={busy} read={readExcel} onRead={open} />
+          <ImportButton label="Yedekten aç" accept=".json" disabled={busy} read={readBackup} onRead={restore} />
           <button onClick={async () => download('Ders Programı Şablonu', (await import('./excel/data')).templateWorkbook())}>
             Excel şablonunu indir
           </button>
@@ -67,12 +78,17 @@ export function PlanList() {
         <section>
           <h2>Planların</h2>
           <ul>{plans.map(plan => <Row key={plan.id} plan={plan} onRemove={() => remove(plan)} />)}</ul>
+          <div className="actions">
+            <button onClick={() => download(`Timetably yedek ${new Date().toLocaleDateString('sv')}`, writeBackup(plans), 'json')}>
+              {plans.length > 1 ? 'Hepsini yedekle' : 'Yedek indir'}
+            </button>
+          </div>
         </section>
       )}
       <Highlights />
       <p className="hint">
         Verilerin bu bilgisayardan çıkmaz; planlar yalnızca bu tarayıcıda saklanır. Tarayıcı geçmişini ve site verilerini
-        silersen planlar da silinir, bu yüzden önemli planları Excel olarak da sakla.
+        silersen planlar da silinir, bu yüzden ara sıra yedek indir.
       </p>
       <Footer />
     </main>

@@ -11,9 +11,11 @@ tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 - **Excel'den al:** şablonu indir, doldur, geri yükle; hatalar sayfa ve satır numarasıyla listelenir. Var olan bir planın verileri de Excel'e alınıp düzenlenebilir
 - **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
 - **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
+- **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
+- **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
 
-Planlar yalnızca o tarayıcıda (IndexedDB) saklanır; site verileri silinirse planlar da silinir.
+Planlar yalnızca o tarayıcıda (IndexedDB) saklanır; site verileri silinirse planlar da silinir. Bu yüzden ara sıra yedek almak gerekir.
 
 ## Çalıştırma
 
@@ -33,7 +35,8 @@ akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 
 - `web/src/solver`: çözücü (tavlama benzetimi). Birkaç Web Worker aynı anda farklı tohumlarla arar, en iyisi alınır.
 - `web/src/excel`: .xlsx okuma ve yazma
-- `web/src`: arayüz (React) ve tarayıcıdaki kayıt
+- `web/src/diagnose.ts`: "Neden çözüm yok?" (ders saatlerini uygun saatlerle eşleştirir)
+- `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
 - `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
   çözücüsü, puanlarını Timefold'un aynı programlara verdiği puanlarla karşılaştıran testlerden geçer.
 
@@ -85,13 +88,13 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 3. [x] Arayüz
 4. [x] Excel ile veri alma ve aktarma
 5. [x] Sunucusuz, tarayıcıda çalışan sürüm
-6. [ ] "Neden çözüm yok?" açıklaması
+6. [x] "Neden çözüm yok?" açıklaması, yedekleme
 7. [ ] Doğal dille kural girme
 
 ## Bilinen sınırlar
 
 - Öğretmen ve şube atamaları girdi olarak verilir, çözücü bunları seçmez.
-- Planlar tarayıcılar arasında eşitlenmez. Veriler Excel ile taşınabilir; tercih ağırlıkları, sabitlemeler ve oluşan program taşınmaz.
+- Planlar tarayıcılar arasında eşitlenmez. Yedek dosyasıyla elle taşınabilir.
 - Haftalar aynıdır; tek/çift hafta ayrımı yoktur.
 
 ## Lisans

@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
+import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
 import { DAYS, RULES } from './labels'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
@@ -10,10 +11,11 @@ type Props = {
   input: PlanInput
   timetable: Timetable
   locked: boolean
+  diagnosis: Diagnosis
   onMove: (place: Pin, pinned: boolean) => void
 }
 
-export function TimetableTab({ input, timetable, locked, onMove }: Props) {
+export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Props) {
   const [view, setView] = useState<View>('group')
   const [chosen, setChosen] = useState<Partial<Record<View, string>>>({})
   const [selectedId, setSelectedId] = useState<string>()
@@ -147,7 +149,6 @@ export function TimetableTab({ input, timetable, locked, onMove }: Props) {
             {timetable.valid ? 'Bütün zorunlu kurallara uyuyor'
               : timetable.missing ? `${timetable.missing} dersin yeri henüz belli değil` : 'Zorunlu kural ihlali var'}
           </h2>
-          {timetable.missing > 0 && <p className="hint">“Az değiştirerek iyileştir” onları yerleştirir.</p>}
           <ul className="violations">
             {timetable.violations.slice(0, 20).map((v, i) => (
               <li key={i}>
@@ -159,6 +160,20 @@ export function TimetableTab({ input, timetable, locked, onMove }: Props) {
             ))}
             {timetable.violations.length > 20 && <li>ve {timetable.violations.length - 20} ihlal daha</li>}
           </ul>
+          {!timetable.valid && !locked && !diagnosis.obstacles.length && (
+            <div className="hint">
+              <p>
+                Verilerde kesin bir engel görünmüyor. “Az değiştirerek iyileştir” ile düzeltmeyi dene; olmazsa süreyi
+                uzat ya da baştan oluştur.
+              </p>
+              {diagnosis.tightest.length > 0 && (
+                <>
+                  <p>Yine olmuyorsa en sıkışık yerleri rahatlat:</p>
+                  <ul>{diagnosis.tightest.map(l => <li key={l.name}>{l.name}: {l.available} saatin {l.needed} saati dolu</li>)}</ul>
+                </>
+              )}
+            </div>
+          )}
           {timetable.costs.some(c => c.soft > 0 || c.rule === 'Student gaps') && (
             <>
               <h3>İyileştirilebilecekler</h3>
@@ -183,7 +198,7 @@ export function TimetableTab({ input, timetable, locked, onMove }: Props) {
 }
 
 /** The same as dragging, for keyboards, touch screens and choosing the room. */
-function Place({ lesson, input, timetable, locked, onMove }: Props & { lesson: Lesson }) {
+function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagnosis'> & { lesson: Lesson }) {
   const { grid } = input
   const section = input.sections.find(s => s.id === lesson.sectionId)!
   const rooms = suitableRooms(input.rooms, section, lesson.studentCount)

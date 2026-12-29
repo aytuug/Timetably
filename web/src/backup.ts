@@ -1,0 +1,115 @@
+import { FileError } from './files'
+import { ADJUSTABLE_RULES, ALL_DAYS, ROOM_TYPES } from './labels'
+import { missing, withoutLeftovers } from './logic'
+import { carryOver, type Plan } from './plan'
+import type { Day, Lesson, PlanInput, RoomType } from './types'
+
+/** Complete plans in a file: unlike the Excel workbook it also has the timetable, pinned lessons and rule weights. */
+
+const FORMAT = 'timetably'
+const VERSION = 1
+
+export type Restored = Pick<Plan, 'input' | 'lessons'>
+
+export const writeBackup = (plans: Restored[]) =>
+  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons }) => ({ input, lessons })) })
+
+/** Takes nothing in the file for granted: anything odd in a stored plan would break the page each time it is opened. */
+export function readBackup(data: Uint8Array): Restored[] {
+  let file
+  try {
+    file = JSON.parse(new TextDecoder().decode(data))
+  } catch {
+    throw new FileError(['Bu bir Timetably yedeği değil.'])
+  }
+  if (file?.format !== FORMAT) throw new FileError(['Bu bir Timetably yedeği değil.'])
+  if (file.version !== VERSION) throw new FileError(['Bu yedek sitenin daha yeni bir sürümüyle alınmış. Sayfayı yenileyip tekrar dene.'])
+  try {
+    return list(file.plans, plan => {
+      const input = readInput(plan.input)
+      return { input, lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]) }
+    })
+  } catch (e) {
+    if (e instanceof Damaged) throw new FileError(['Yedek dosyası bozulmuş ya da elle değiştirilmiş.'])
+    throw e
+  }
+}
+
+class Damaged extends Error {}
+
+type Json = Record<string, unknown>
+
+function check(condition: unknown): asserts condition {
+  if (!condition) throw new Damaged()
+}
+
+function list<T>(value: unknown, read: (item: any) => T): T[] {
+  check(Array.isArray(value))
+  return value.map(item => {
+    check(item !== null && item !== undefined)
+    return read(item)
+  })
+}
+
+function text(value: unknown): string {
+  check(typeof value === 'string')
+  return value
+}
+
+function whole(value: unknown, min: number, max: number): number {
+  check(Number.isInteger(value) && (value as number) >= min && (value as number) <= max)
+  return value as number
+}
+
+function day(value: unknown): Day {
+  check(ALL_DAYS.includes(value as Day))
+  return value as Day
+}
+
+function roomType(value: unknown): RoomType {
+  check(typeof value === 'string' && Object.hasOwn(ROOM_TYPES, value))
+  return value as RoomType
+}
+
+const MOST_PERIODS = 24
+const readSlot = (s: Json) => ({ day: day(s.day), period: whole(s.period, 0, MOST_PERIODS - 1) })
+/** Of a lesson or a pin. The rest of a lesson follows from the input. */
+const readPlace = (p: Json) => ({ ...readSlot(p), id: text(p.id ?? p.lessonId), roomId: text(p.roomId) })
+
+function readInput(raw: Json): PlanInput {
+  check(raw && typeof raw === 'object')
+  const grid = raw.grid as Json
+  const weights = raw.weights as Record<string, Json>
+  check(grid && weights)
+  const days = list(grid.days, day)
+  const input: PlanInput = {
+    name: text(raw.name),
+    grid: {
+      days: ALL_DAYS.filter(d => days.includes(d)),
+      periods: list(grid.periods, p => ({ start: text(p.start), end: text(p.end) })),
+      breakAfter: list(grid.breakAfter, p => whole(p, 0, MOST_PERIODS)),
+    },
+    rooms: list(raw.rooms, r => ({ id: text(r.id), name: text(r.name), capacity: whole(r.capacity, 1, 1e6), type: roomType(r.type) })),
+    teachers: list(raw.teachers, t => ({ id: text(t.id), name: text(t.name), unavailable: list(t.unavailable, readSlot) })),
+    groups: list(raw.groups, g => ({ id: text(g.id), name: text(g.name), size: whole(g.size, 1, 1e6) })),
+    sections: list(raw.sections, s => ({
+      id: text(s.id),
+      name: text(s.name),
+      teacherId: text(s.teacherId),
+      meetings: list(s.meetings, m => whole(m, 1, MOST_PERIODS)),
+      roomType: roomType(s.roomType),
+      preferredRoomId: s.preferredRoomId === null ? null : text(s.preferredRoomId),
+      groupIds: [...new Set(list(s.groupIds, text))],
+    })),
+    enrollments: list(raw.enrollments, e => ({ studentId: text(e.studentId), sectionId: text(e.sectionId) })),
+    weights: Object.fromEntries(ADJUSTABLE_RULES.filter(rule => Object.hasOwn(weights, rule)).map(rule =>
+      [rule, { hard: whole(weights[rule].hard, 0, 1), soft: whole(weights[rule].soft, 0, 1000) }])),
+    pins: list(raw.pins, readPlace).map(({ id, ...place }) => ({ lessonId: id, ...place })),
+  }
+  check(input.grid.periods.length <= MOST_PERIODS)
+  for (const things of [input.rooms, input.teachers, input.groups, input.sections]) {
+    check(new Set(things.map(x => x.id)).size === things.length)
+  }
+  check(!missing(input).length)
+  return withoutLeftovers(input)
+}

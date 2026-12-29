@@ -1,3 +1,4 @@
+import { FileError } from '../files'
 import { ALL_DAYS, DAYS, ROOM_TYPES } from '../labels'
 import { EMPTY_PLAN, time } from '../logic'
 import type { Day, Group, Period, PlanInput, Room, RoomType, Section, Slot, Teacher } from '../types'
@@ -30,7 +31,7 @@ const HELP = [
   'Öğrenci kayıtları: Yalnızca öğrencilerin tek tek ders seçtiği üniversiteler içindir. Her öğrencinin her dersi',
   '     bir satırdır. Bunu doldurursan Gruplar sayfasını ve sütununu boş bırak.',
   '',
-  'Kuralların önemi, sabitlenen dersler ve oluşturulan program bu dosyada yer almaz.',
+  'Kuralların önemi, sabitlenen dersler ve oluşturulan program bu dosyada yer almaz; onlar için sitedeki “Yedek indir”.',
 ]
 
 /** A small filled-in example, which explains the format better than empty columns. */
@@ -115,13 +116,6 @@ function unavailableText(input: PlanInput, slots: Slot[]): string {
   }).join('; ')
 }
 
-/** Lists everything that is wrong at once, because people want to fix all of it in one go. */
-export class WorkbookError extends Error {
-  constructor(readonly problems: string[]) {
-    super(problems.join('\n'))
-  }
-}
-
 /** People do not type names the same way twice: ignores case and extra spaces. */
 const key = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')
 
@@ -131,11 +125,11 @@ export function readDataWorkbook(data: Uint8Array): PlanInput {
   try {
     sheets = readWorkbook(data)
   } catch {
-    throw new WorkbookError(['Dosya okunamadı. Şifresiz bir Excel dosyası (.xlsx) olduğundan emin ol.'])
+    throw new FileError(['Dosya okunamadı. Şifresiz bir Excel dosyası (.xlsx) olduğundan emin ol.'])
   }
   const reader = new Reader(sheets)
   const input = reader.read()
-  if (reader.problems.length) throw new WorkbookError([...new Set(reader.problems)])
+  if (reader.problems.length) throw new FileError([...new Set(reader.problems)])
   return input
 }
 

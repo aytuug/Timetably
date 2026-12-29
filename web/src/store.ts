@@ -1,5 +1,4 @@
 import type { Plan } from './plan'
-import type { PlanInput } from './types'
 
 /** Plans live in this browser's own database and nowhere else. */
 
@@ -45,10 +44,10 @@ export const loadPlan = (id: string) =>
     request.onsuccess = () => done(request.result)
   })
 
-export async function createPlan(input: PlanInput): Promise<Plan> {
+export async function createPlan({ input, lessons = [] }: Pick<Plan, 'input'> & Partial<Plan>): Promise<Plan> {
   // Asks the browser not to clear this away when the disk fills up. It may say no; plans are saved either way.
   void navigator.storage?.persist?.()
-  const plan: Plan = { id: crypto.randomUUID(), input, lessons: [], updatedAt: Date.now() }
+  const plan: Plan = { id: crypto.randomUUID(), input, lessons, updatedAt: Date.now() }
   await run<void>('readwrite', plans => plans.add(plan))
   return plan
 }

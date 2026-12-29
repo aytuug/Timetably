@@ -5,8 +5,9 @@ import { lessonsOf } from '../solver/lessons'
 import { evaluate } from '../solver/evaluate'
 import highSchool from '../samples/high-school.json'
 import university from '../samples/university.json'
+import { FileError } from '../files'
 import type { Lesson, PlanInput } from '../types'
-import { dataWorkbook, readDataWorkbook, templateWorkbook, WorkbookError } from './data'
+import { dataWorkbook, readDataWorkbook, templateWorkbook } from './data'
 import { timetableWorkbook } from './timetable'
 import { columnName, readWorkbook, writeWorkbook } from './workbook'
 
@@ -30,7 +31,7 @@ const problems = (data: Uint8Array) => {
   try {
     readDataWorkbook(data)
   } catch (e) {
-    if (e instanceof WorkbookError) return e.problems
+    if (e instanceof FileError) return e.problems
     throw e
   }
   return []
