@@ -10,13 +10,16 @@ Yalnızca Docker gerekir:
 docker compose up --build
 ```
 
-API `http://localhost:8080` adresinde açılır. Örnek liseyi yükleyip çözmek ve Excel olarak indirmek için:
+Sonra tarayıcıda `http://localhost:8080` adresini aç. Denemek için "Örnek lise ekle", ardından "Program oluştur" yeterli.
 
-```
-curl -i -X POST localhost:8080/api/plans/samples/HIGH_SCHOOL     # Location başlığında planın adresi döner
-curl -X POST "localhost:8080/api/plans/<id>/solve?seconds=30"
-curl -OJ localhost:8080/api/plans/<id>/timetable.xlsx
-```
+- **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
+- **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
+- **İyileştir:** elle taşınan dersleri yerinde tutup kalanını yeniden düzenler
+- **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
+
+### API
+
+Arayüzün yaptığı her şey API ile de yapılabilir:
 
 | İstek | İş |
 |---|---|
@@ -26,20 +29,27 @@ curl -OJ localhost:8080/api/plans/<id>/timetable.xlsx
 | `POST /api/plans/{id}/solve?seconds=30` | Arka planda çözmeye başlar; ilerleme `GET` ile izlenir |
 | `POST /api/plans/{id}/stop` | Çözmeyi durdurur, o ana kadarki en iyi programı saklar |
 | `GET /api/plans/{id}/timetable` | Programı ve varsa kural ihlallerini verir |
+| `PUT /api/plans/{id}/placement` | Bir dersi elle taşır, istenirse sabitler |
 | `GET /api/plans/{id}/timetable.xlsx` | Excel: tüm dersler, ayrıca her grup, öğretmen ve mekân için haftalık sayfa |
 
 Kullanıcı hesabı henüz yoktur; bu yüzden uygulama yalnızca aynı bilgisayardan erişime açıktır.
 
 ## Geliştirme
 
-Java 25 ve Maven gerekir. API testleri gerçek PostgreSQL ile çalıştığı için Docker açık olmalıdır.
+Java 25, Maven ve Node.js 26 gerekir. API testleri gerçek PostgreSQL ile çalıştığı için Docker açık olmalıdır.
 
 ```
 mvn test
-mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.args=30
+cd web && npm install && npm test
 ```
 
-İkinci komut örnek lise ve üniversiteyi API olmadan 30'ar saniye çözüp sonucu yazdırır.
+Arayüzü geliştirirken `docker compose up` açıkken `web` klasöründe `npm run dev` çalıştır; değişiklikler anında görünür.
+
+Motoru API olmadan denemek için (örnek lise ve üniversiteyi 30'ar saniye çözüp sonucu yazdırır):
+
+```
+mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.args=30
+```
 
 ## Model
 
@@ -79,10 +89,14 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 1. [x] Domain modeli, kısıtlar, testler, örnek veri
 2. [x] Genetik algoritma ile karşılaştırma
 3. [x] API ve kalıcılık
-4. [ ] Arayüz
+4. [x] Arayüz
 5. [ ] Açıklamalar, Excel'den veri alma, doğal dille kural girme (Excel'e aktarma hazır)
 
 ## Bilinen sınırlar
 
 - Öğretmen ve şube atamaları girdi olarak verilir, çözücü bunları seçmez.
 - Haftalar aynıdır; tek/çift hafta ayrımı yoktur.
+
+## Lisans
+
+[Apache 2.0](LICENSE). Çözücü olarak [Timefold](https://github.com/TimefoldAI/timefold-solver)'un açık kaynak sürümü kullanılır.

@@ -5,7 +5,7 @@ import ai.timefold.solver.core.api.solver.SolverManager;
 import ai.timefold.solver.core.api.solver.SolverStatus;
 import com.aytugakin.ttexecuter.api.Plan.Placement;
 import com.aytugakin.ttexecuter.api.Plan.Score;
-import com.aytugakin.ttexecuter.api.Plan.Status;
+import com.aytugakin.ttexecuter.engine.domain.Lesson;
 import com.aytugakin.ttexecuter.engine.domain.Timetable;
 import java.time.Duration;
 import java.util.UUID;
@@ -39,6 +39,8 @@ class PlanSolver {
 
     /** @return false when the plan is already being solved */
     boolean start(UUID planId, Timetable problem, Duration limit) {
+        // Lessons someone put in a forbidden place are scored as such instead of being rejected.
+        problem.getLessons().forEach(Lesson::acceptCurrentPlace);
         // A fresh id per run: the manager may hold on to a finished run's id for a moment longer.
         UUID runId = UUID.randomUUID();
         if (!store.startRun(planId, runId)) {
@@ -61,7 +63,7 @@ class PlanSolver {
                         if (isComplete(event.solution())) {
                             save(runId, event.solution(), true);
                         } else {
-                            store.endRun(runId, Status.DRAFT, null);
+                            store.cancelRun(runId);
                         }
                     })
                     .withExceptionHandler((_, problemWithRun) -> fail(runId, problemWithRun))
@@ -79,7 +81,7 @@ class PlanSolver {
         manager.terminateEarly(runId);
         if (waiting) {
             // It never started, so it will not report a result either.
-            store.endRun(runId, Status.DRAFT, null);
+            store.cancelRun(runId);
         }
     }
 
@@ -90,7 +92,7 @@ class PlanSolver {
 
     private void fail(UUID runId, Throwable cause) {
         LOG.error("Solver run {} failed", runId, cause);
-        store.endRun(runId, Status.FAILED, "The solver failed; see the server log");
+        store.failRun(runId, "The solver failed; see the server log");
     }
 
     private static boolean isComplete(Timetable timetable) {

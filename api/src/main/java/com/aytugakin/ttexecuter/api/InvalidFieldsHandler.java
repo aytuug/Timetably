@@ -19,6 +19,7 @@ class InvalidFieldsHandler {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Some fields are missing or invalid");
         List<String> problems = e.getBindingResult().getFieldErrors().stream()
                 .map(field -> field.getField() + ": " + field.getDefaultMessage()).sorted().toList();
+        body.setProperty("code", "INVALID");
         body.setProperty("problems", problems);
         return body;
     }

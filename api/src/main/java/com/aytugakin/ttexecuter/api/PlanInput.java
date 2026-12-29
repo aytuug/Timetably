@@ -40,10 +40,10 @@ import java.util.stream.Collectors;
 public record PlanInput(
         @NotBlank @Size(max = 200) String name,
         @NotNull @Valid Grid grid,
-        @NotEmpty List<@NotNull @Valid RoomInput> rooms,
-        @NotEmpty List<@NotNull @Valid TeacherInput> teachers,
+        @NotNull List<@NotNull @Valid RoomInput> rooms,
+        @NotNull List<@NotNull @Valid TeacherInput> teachers,
         List<@NotNull @Valid GroupInput> groups,
-        @NotEmpty List<@NotNull @Valid SectionInput> sections,
+        @NotNull List<@NotNull @Valid SectionInput> sections,
         List<@NotNull @Valid EnrollmentInput> enrollments,
         Map<String, @NotNull @Valid Weight> weights,
         List<@NotNull @Valid Pin> pins) {
@@ -92,6 +92,18 @@ public record PlanInput(
         enrollments = orEmpty(enrollments);
         weights = weights == null ? Map.of() : weights;
         pins = orEmpty(pins);
+    }
+
+    /** Fixes the lesson at the given place instead of where it was fixed before, if anywhere. */
+    PlanInput withPin(Pin pin) {
+        List<Pin> changed = new ArrayList<>(withoutPin(pin.lessonId()).pins());
+        changed.add(pin);
+        return new PlanInput(name, grid, rooms, teachers, groups, sections, enrollments, weights, changed);
+    }
+
+    PlanInput withoutPin(String lessonId) {
+        return new PlanInput(name, grid, rooms, teachers, groups, sections, enrollments, weights,
+                pins.stream().filter(pin -> !pin.lessonId().equals(lessonId)).toList());
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
@@ -165,7 +177,7 @@ public record PlanInput(
     }
 
     /**
-     * @throws IllegalArgumentException when some lesson cannot go anywhere, which no solver could fix
+     * @throws com.aytugakin.ttexecuter.engine.domain.ImpossibleLessonException when some lesson cannot go anywhere
      */
     Timetable toTimetable() {
         Map<String, Room> roomsById = new LinkedHashMap<>();

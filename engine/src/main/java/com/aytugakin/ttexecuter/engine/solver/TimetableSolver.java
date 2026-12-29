@@ -1,5 +1,6 @@
 package com.aytugakin.ttexecuter.engine.solver;
 
+import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
 import ai.timefold.solver.core.api.score.HardSoftScore;
 import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.SolverFactory;
@@ -16,7 +17,10 @@ import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import com.aytugakin.ttexecuter.engine.domain.Lesson;
 import com.aytugakin.ttexecuter.engine.domain.Timetable;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 public final class TimetableSolver {
@@ -47,8 +51,31 @@ public final class TimetableSolver {
     /** Recalculates the score of a timetable that was built or edited by hand. */
     public static HardSoftScore score(Timetable timetable) {
         timetable.getLessons().forEach(Lesson::acceptCurrentPlace);
-        return withOurClassLoader(() -> SolutionManager
-                .<Timetable, HardSoftScore>create(SolverFactory.<Timetable>create(config())).update(timetable));
+        return withOurClassLoader(() -> Scoring.MANAGER.update(timetable));
+    }
+
+    /** The score split by rule, leaving out rules that cost nothing: scores once per rule with the others switched off. */
+    public static Map<String, HardSoftScore> scoreByRule(Timetable timetable) {
+        Map<String, HardSoftScore> scores = new LinkedHashMap<>();
+        for (String rule : TimetableConstraints.DEFAULT_WEIGHTS.keySet().stream().sorted().toList()) {
+            HardSoftScore override = timetable.getWeights().getConstraintWeight(rule);
+            Map<String, HardSoftScore> onlyThis = new HashMap<>();
+            TimetableConstraints.DEFAULT_WEIGHTS.keySet().forEach(other -> onlyThis.put(other, HardSoftScore.ZERO));
+            onlyThis.put(rule, override != null ? override : TimetableConstraints.DEFAULT_WEIGHTS.get(rule));
+            Timetable copy = timetable.copy();
+            copy.setWeights(ConstraintWeightOverrides.of(onlyThis));
+            HardSoftScore score = score(copy);
+            if (!score.equals(HardSoftScore.ZERO)) {
+                scores.put(rule, score);
+            }
+        }
+        return scores;
+    }
+
+    /** Expensive to create and safe to share, so made once, when first needed. */
+    private static final class Scoring {
+        static final SolutionManager<Timetable, HardSoftScore> MANAGER =
+                SolutionManager.create(SolverFactory.<Timetable>create(config()));
     }
 
     private static Timetable solve(Timetable problem, TerminationConfig termination, long seed) {

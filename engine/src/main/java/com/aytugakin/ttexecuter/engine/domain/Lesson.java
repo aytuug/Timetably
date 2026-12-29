@@ -63,11 +63,11 @@ public class Lesson {
         possibleRooms = rooms.stream()
                 .filter(r -> r.type() == section.roomType() && r.capacity() >= studentCount).toList();
         if (possibleStarts.isEmpty()) {
-            throw new IllegalArgumentException("%s: no %d-period block fits the day while %s is available"
+            throw new ImpossibleLessonException(ImpossibleLessonException.Reason.NO_TIME, this, "%s: no %d-period block fits the day while %s is available"
                     .formatted(id, duration, getTeacher().name()));
         }
         if (possibleRooms.isEmpty()) {
-            throw new IllegalArgumentException("%s: no %s has space for %d students"
+            throw new ImpossibleLessonException(ImpossibleLessonException.Reason.NO_ROOM, this, "%s: no %s has space for %d students"
                     .formatted(id, section.roomType(), studentCount));
         }
     }

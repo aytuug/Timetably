@@ -97,13 +97,55 @@ class PlanApiTest {
     }
 
     @Test
-    void changingTheInputDropsTheOldTimetable() throws Exception {
+    void timetableSurvivesEditsThatLeaveEveryLessonAPlace() throws Exception {
         String url = created(post(SMALL));
         mvc.post().uri(url + "/solve?seconds=1").exchange();
         awaitStatus(url, "SOLVED", 20);
-        assertThat(put(url, SMALL)).hasStatusOk();
+
+        assertThat(put(url, SMALL.replace("Fizik", "Kimya"))).hasStatusOk();
+        assertThat(status(url)).isEqualTo("SOLVED");
+        // Too small a room: nothing could be solved with this, but it is a legitimate draft.
+        assertThat(put(url, SMALL.replace("\"capacity\": 30", "\"capacity\": 10"))).hasStatusOk();
         assertThat(status(url)).isEqualTo("DRAFT");
         assertThat(mvc.get().uri(url + "/timetable")).hasStatus(409);
+    }
+
+    @Test
+    void movingALessonShowsWhatItBreaksAndPinsSurviveSolving() throws Exception {
+        String url = created(post(SMALL));
+        mvc.post().uri(url + "/solve?seconds=1").exchange();
+        awaitStatus(url, "SOLVED", 20);
+
+        assertThat(move(url, "MAT#1", 0, "R1", true)).hasStatusOk();
+        JsonNode clash = body(move(url, "FIZ#1", 0, "R1", true));
+        assertThat(clash.get("valid").asBoolean()).isFalse();
+        assertThat(clash.get("violations").size()).isEqualTo(3);
+        assertThat(clash.at("/violations/0/lessonIds").size()).isEqualTo(2);
+        assertThat(clash.get("costs").size()).isEqualTo(3);
+
+        mvc.post().uri(url + "/solve?seconds=1").exchange();
+        awaitStatus(url, "SOLVED", 20);
+        assertThat(body(mvc.get().uri(url + "/timetable").exchange()).get("valid").asBoolean()).isFalse();
+
+        assertThat(move(url, "FIZ#1", 0, "R1", false)).hasStatusOk();
+        mvc.post().uri(url + "/solve?seconds=1").exchange();
+        awaitStatus(url, "SOLVED", 20);
+        JsonNode solved = body(mvc.get().uri(url + "/timetable").exchange());
+        assertThat(solved.get("valid").asBoolean()).isTrue();
+        assertThat(solved.at("/lessons/0/period").asInt()).isEqualTo(0);
+
+        assertThat(move(url, "MAT#1", 0, "R9", true)).hasStatus(400);
+        assertThat(move(url, "MAT#9", 0, "R1", true)).hasStatus(400);
+    }
+
+    @Test
+    void anEmptyPlanCanBeSavedButNotSolved() throws Exception {
+        String url = created(post("""
+                {"name": "Yeni", "grid": {"days": ["MONDAY"], "periods": [{"start": "09:00", "end": "09:50"}]},
+                 "rooms": [], "teachers": [], "sections": []}"""));
+        MvcTestResult result = mvc.post().uri(url + "/solve").exchange();
+        assertThat(result).hasStatus(422);
+        assertThat(body(result).get("code").asString()).isEqualTo("NO_LESSONS");
     }
 
     @Test
@@ -123,6 +165,8 @@ class PlanApiTest {
         MvcTestResult result = mvc.post().uri(url + "/solve").exchange();
         assertThat(result).hasStatus(422);
         assertThat(body(result).get("detail").asString()).contains("MAT#1").contains("20 students");
+        assertThat(body(result).get("code").asString()).isEqualTo("NO_ROOM");
+        assertThat(body(result).get("sectionId").asString()).isEqualTo("MAT");
     }
 
     @Test
@@ -157,6 +201,12 @@ class PlanApiTest {
 
     private MvcTestResult put(String url, String body) {
         return mvc.put().uri(url).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+    }
+
+    private MvcTestResult move(String url, String lesson, int period, String room, boolean pinned) {
+        return mvc.put().uri(url + "/placement").contentType(MediaType.APPLICATION_JSON).content("""
+                {"place": {"lessonId": "%s", "day": "MONDAY", "period": %d, "roomId": "%s"}, "pinned": %s}"""
+                .formatted(lesson, period, room, pinned)).exchange();
     }
 
     private static String created(MvcTestResult result) {

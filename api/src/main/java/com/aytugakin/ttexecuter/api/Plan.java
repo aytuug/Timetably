@@ -30,14 +30,25 @@ record Plan(Summary summary, UUID runId, PlanInput input, List<Placement> placem
         }
     }
 
-    /** The input with every lesson put in its place. */
+    /** The input with every lesson put in its place, if it has one. A pin outranks a placement. */
     Timetable timetable() {
+        return timetable(input, placements);
+    }
+
+    static Timetable timetable(PlanInput input, List<Placement> placements) {
         Timetable timetable = input.toTimetable();
-        Map<String, Lesson> lessons = timetable.getLessons().stream()
-                .collect(Collectors.toMap(Lesson::getId, Function.identity()));
-        Map<String, Room> rooms = timetable.getRooms().stream().collect(Collectors.toMap(Room::id, Function.identity()));
-        placements.forEach(p -> lessons.get(p.lessonId())
-                .assign(new Timeslot(p.day(), p.period()), rooms.get(p.roomId())));
+        if (placements != null) {
+            Map<String, Placement> byLesson = placements.stream()
+                    .collect(Collectors.toMap(Placement::lessonId, Function.identity()));
+            Map<String, Room> rooms = timetable.getRooms().stream()
+                    .collect(Collectors.toMap(Room::id, Function.identity()));
+            for (Lesson lesson : timetable.getLessons()) {
+                Placement placement = byLesson.get(lesson.getId());
+                if (placement != null && !lesson.isPinned()) {
+                    lesson.assign(new Timeslot(placement.day(), placement.period()), rooms.get(placement.roomId()));
+                }
+            }
+        }
         return timetable;
     }
 }
