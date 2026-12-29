@@ -48,17 +48,26 @@ public class Lesson {
         this.studentCount = groups.stream().mapToInt(StudentGroup::size).sum();
     }
 
+    /** An independent lesson with the same place; everything immutable is shared. */
+    Lesson copy() {
+        Lesson copy = new Lesson(id, section, duration, groups);
+        copy.possibleStarts = possibleStarts;
+        copy.possibleRooms = possibleRooms;
+        copy.pinned = pinned;
+        return copy.assign(start, room);
+    }
+
     /** Works out where this lesson could go at all, and fails early with a reason when it cannot go anywhere. */
     void findCandidates(TimeGrid grid, List<Room> rooms) {
         possibleStarts = grid.slots().stream().filter(slot -> grid.fits(slot, duration) && teacherIsFree(slot)).toList();
         possibleRooms = rooms.stream()
                 .filter(r -> r.type() == section.roomType() && r.capacity() >= studentCount).toList();
         if (possibleStarts.isEmpty()) {
-            throw new IllegalArgumentException("%s: no %d-period block fits the day while %s is available"
+            throw new ImpossibleLessonException(ImpossibleLessonException.Reason.NO_TIME, this, "%s: no %d-period block fits the day while %s is available"
                     .formatted(id, duration, getTeacher().name()));
         }
         if (possibleRooms.isEmpty()) {
-            throw new IllegalArgumentException("%s: no %s has space for %d students"
+            throw new ImpossibleLessonException(ImpossibleLessonException.Reason.NO_ROOM, this, "%s: no %s has space for %d students"
                     .formatted(id, section.roomType(), studentCount));
         }
     }

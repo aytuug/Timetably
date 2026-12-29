@@ -13,6 +13,7 @@ import com.aytugakin.ttexecuter.engine.domain.StudentGroup;
 import com.aytugakin.ttexecuter.engine.domain.TimeGrid;
 import com.aytugakin.ttexecuter.engine.domain.Timeslot;
 import java.util.Collection;
+import java.util.Map;
 
 /**
  * Hard constraints make a timetable valid; soft ones make it pleasant.
@@ -31,6 +32,19 @@ public class TimetableConstraints implements ConstraintProvider {
     public static final String TEACHER_GAPS = "Teacher gaps";
     public static final String SAME_SECTION_SAME_DAY = "Same section same day";
     public static final String PREFERRED_ROOM = "Preferred room";
+
+    public static final Map<String, HardSoftScore> DEFAULT_WEIGHTS = Map.ofEntries(
+            Map.entry(BLOCK_FITS_DAY, HardSoftScore.ONE_HARD),
+            Map.entry(ROOM_CONFLICT, HardSoftScore.ONE_HARD),
+            Map.entry(TEACHER_CONFLICT, HardSoftScore.ONE_HARD),
+            Map.entry(GROUP_CONFLICT, HardSoftScore.ONE_HARD),
+            Map.entry(TEACHER_UNAVAILABLE, HardSoftScore.ONE_HARD),
+            Map.entry(ROOM_CAPACITY, HardSoftScore.ONE_HARD),
+            Map.entry(ROOM_TYPE, HardSoftScore.ONE_HARD),
+            Map.entry(GROUP_GAPS, HardSoftScore.ONE_SOFT),
+            Map.entry(TEACHER_GAPS, HardSoftScore.ofSoft(10)),
+            Map.entry(SAME_SECTION_SAME_DAY, HardSoftScore.ofSoft(50)),
+            Map.entry(PREFERRED_ROOM, HardSoftScore.ofSoft(20)));
 
     @Override
     public Constraint[] defineConstraints(ConstraintFactory factory) {
@@ -53,21 +67,21 @@ public class TimetableConstraints implements ConstraintProvider {
         return factory.forEach(Lesson.class)
                 .join(TimeGrid.class)
                 .filter((lesson, grid) -> !grid.fits(lesson.getStart(), lesson.getDuration()))
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(BLOCK_FITS_DAY))
                 .asConstraint(BLOCK_FITS_DAY);
     }
 
     Constraint roomConflict(ConstraintFactory factory) {
         return factory.forEachUniquePair(Lesson.class,
                         Joiners.equal(Lesson::getRoom), Joiners.equal(Lesson::getDay), overlappingPeriods())
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(ROOM_CONFLICT))
                 .asConstraint(ROOM_CONFLICT);
     }
 
     Constraint teacherConflict(ConstraintFactory factory) {
         return factory.forEachUniquePair(Lesson.class,
                         Joiners.equal(Lesson::getTeacherId), Joiners.equal(Lesson::getDay), overlappingPeriods())
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(TEACHER_CONFLICT))
                 .asConstraint(TEACHER_CONFLICT);
     }
 
@@ -76,7 +90,7 @@ public class TimetableConstraints implements ConstraintProvider {
         return factory.forEachUniquePair(Lesson.class,
                         Joiners.equal(Lesson::getDay), overlappingPeriods(),
                         Joiners.containingAnyOf(Lesson::getGroups))
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(GROUP_CONFLICT))
                 .asConstraint(GROUP_CONFLICT);
     }
 
@@ -84,21 +98,21 @@ public class TimetableConstraints implements ConstraintProvider {
     Constraint teacherUnavailable(ConstraintFactory factory) {
         return factory.forEach(Lesson.class)
                 .filter(lesson -> unavailablePeriods(lesson) > 0)
-                .penalize(HardSoftScore.ONE_HARD, TimetableConstraints::unavailablePeriods)
+                .penalize(DEFAULT_WEIGHTS.get(TEACHER_UNAVAILABLE), TimetableConstraints::unavailablePeriods)
                 .asConstraint(TEACHER_UNAVAILABLE);
     }
 
     Constraint roomCapacity(ConstraintFactory factory) {
         return factory.forEach(Lesson.class)
                 .filter(lesson -> lesson.getStudentCount() > lesson.getRoom().capacity())
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(ROOM_CAPACITY))
                 .asConstraint(ROOM_CAPACITY);
     }
 
     Constraint roomType(ConstraintFactory factory) {
         return factory.forEach(Lesson.class)
                 .filter(lesson -> lesson.getRoom().type() != lesson.getSection().roomType())
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(DEFAULT_WEIGHTS.get(ROOM_TYPE))
                 .asConstraint(ROOM_TYPE);
     }
 
@@ -108,7 +122,7 @@ public class TimetableConstraints implements ConstraintProvider {
                 .flatten(Lesson::getGroups)
                 .groupBy((_, group) -> group, (lesson, _) -> lesson.getDay(), toList((lesson, _) -> lesson))
                 .filter((_, _, lessons) -> idlePeriods(lessons) > 0)
-                .penalize(HardSoftScore.ONE_SOFT,
+                .penalize(DEFAULT_WEIGHTS.get(GROUP_GAPS),
                         (StudentGroup group, java.time.DayOfWeek _, java.util.List<Lesson> lessons) ->
                                 (long) idlePeriods(lessons) * group.size())
                 .asConstraint(GROUP_GAPS);
@@ -118,14 +132,14 @@ public class TimetableConstraints implements ConstraintProvider {
         return factory.forEach(Lesson.class)
                 .groupBy(Lesson::getTeacherId, Lesson::getDay, toList())
                 .filter((_, _, lessons) -> idlePeriods(lessons) > 0)
-                .penalize(HardSoftScore.ofSoft(10), (_, _, lessons) -> idlePeriods(lessons))
+                .penalize(DEFAULT_WEIGHTS.get(TEACHER_GAPS), (_, _, lessons) -> idlePeriods(lessons))
                 .asConstraint(TEACHER_GAPS);
     }
 
     Constraint sameSectionSameDay(ConstraintFactory factory) {
         return factory.forEachUniquePair(Lesson.class,
                         Joiners.equal(Lesson::getSectionId), Joiners.equal(Lesson::getDay))
-                .penalize(HardSoftScore.ofSoft(50))
+                .penalize(DEFAULT_WEIGHTS.get(SAME_SECTION_SAME_DAY))
                 .asConstraint(SAME_SECTION_SAME_DAY);
     }
 
@@ -133,7 +147,7 @@ public class TimetableConstraints implements ConstraintProvider {
         return factory.forEach(Lesson.class)
                 .filter(lesson -> lesson.getSection().preferredRoom() != null
                         && !lesson.getSection().preferredRoom().equals(lesson.getRoom()))
-                .penalize(HardSoftScore.ofSoft(20))
+                .penalize(DEFAULT_WEIGHTS.get(PREFERRED_ROOM))
                 .asConstraint(PREFERRED_ROOM);
     }
 

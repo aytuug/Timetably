@@ -52,6 +52,19 @@ public class Timetable {
         this.weights = ConstraintWeightOverrides.of(weights);
     }
 
+    /** Same problem with its own lessons, so that placing them leaves this timetable untouched. */
+    public Timetable copy() {
+        Timetable copy = new Timetable();
+        copy.name = name;
+        copy.grid = grid;
+        copy.slots = slots;
+        copy.rooms = rooms;
+        copy.lessons = lessons.stream().map(Lesson::copy).toList();
+        copy.weights = weights;
+        copy.score = score;
+        return copy;
+    }
+
     public String getName() { return name; }
     public TimeGrid getGrid() { return grid; }
     public List<Timeslot> getSlots() { return slots; }

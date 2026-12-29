@@ -1,17 +1,51 @@
-# ttexecuter v2
+# Timetably
 
-Üniversiteler ve okullar için ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
+Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
+
+Her şey tarayıcıda çalışır: sunucu, veritabanı ve üyelik yoktur. Girilen veriler bilgisayardan çıkmaz; derlenen sayfa
+tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
+
+## Neler yapar?
+
+- **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
+- **Excel'den al:** şablonu indir, doldur, geri yükle; hatalar sayfa ve satır numarasıyla listelenir. Var olan bir planın verileri de Excel'e alınıp düzenlenebilir
+- **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
+- **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
+- **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
+- **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
+- **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
+
+Planlar yalnızca o tarayıcıda (IndexedDB) saklanır; site verileri silinirse planlar da silinir. Bu yüzden ara sıra yedek almak gerekir.
 
 ## Çalıştırma
 
-Java 25 ve Maven gerekir.
+Node.js 26 gerekir:
 
 ```
-mvn test
-mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.args=30
+cd web
+npm install
+npm run dev
 ```
 
-İkinci komut örnek lise ve üniversiteyi 30'ar saniye çözüp sonucu yazdırır.
+Testler için `npm test`, yayınlanacak dosyalar (`web/dist`) için `npm run build`. Çıkan dosyalar herhangi bir statik
+sunucuda çalışır. GitHub Pages için depo ayarlarında Pages kaynağı "GitHub Actions" seçilir, sonra "Siteyi yayınla" iş
+akışı elle başlatılır; kendiliğinden yayın yapılmaz.
+
+## Yapı
+
+- `web/src/solver`: çözücü (tavlama benzetimi). Birkaç Web Worker aynı anda farklı tohumlarla arar, en iyisi alınır.
+- `web/src/excel`: .xlsx okuma ve yazma
+- `web/src/diagnose.ts`: "Neden çözüm yok?" (ders saatlerini uygun saatlerle eşleştirir)
+- `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
+- `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
+  çözücüsü, puanlarını Timefold'un aynı programlara verdiği puanlarla karşılaştıran testlerden geçer.
+
+Java tarafı için Java 25 ve Maven gerekir: `mvn test`. Bir kural değişirse sitenin testlerindeki referans puanlar
+yeniden üretilir:
+
+```
+mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.mainClass=com.aytugakin.ttexecuter.engine.comparison.ReferenceScores "-Dexec.args=web/src/solver/timefold-scores.json"
+```
 
 ## Model
 
@@ -22,15 +56,47 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 - **TimetableConstraints**: zorunlu kurallar ve tercihler. Ağırlıklar kurum bazında değiştirilebilir.
 - **TimetableAudit**: zorunlu kuralları çözücüden bağımsız olarak yeniden denetler.
 
+## Karşılaştırma
+
+Bitirme projesindeki genetik algoritma (GA) aynı model üzerine yeniden yazıldı ve Timefold ile yarıştırıldı.
+Her koşu 20 saniye ve tek iş parçacığı; 5 farklı tohum. Bütün sonuçlar aynı hakemle yeniden puanlandı.
+
+| Yöntem | Lise: geçerli | Lise: medyan | Üniversite: geçerli | Üniversite: medyan |
+|---|---|---|---|---|
+| Klasik GA (v1'in operatör ve parametreleri) | 0/5 | -92/-3720 | 0/5 | -6/-2362 |
+| Memetik GA (GA + yerel arama) | 2/5 | -1/-50 | 5/5 | 0/-60 |
+| Memetik, çaprazlamasız | 5/5 | 0/-70 | 5/5 | 0/-13 |
+| Timefold | 4/5 | 0/-790 | 5/5 | 0/-162 |
+| Tavlama benzetimi (sitenin çözücüsü, tarayıcıda) | 5/5 | 0/-20 | 5/5 | 0/-16 |
+
+Puan: zorunlu kural / tercih cezası; 0/0 kusursuzdur. İşi yapan yerel aramadır, çaprazlama ise zarar verir:
+iki iyi programın karışımı genelde iyi bir program değildir.
+
+Bu tablo genel bir sıralama değildir: yalnızca iki örnek var, memetik GA ile tavlamanın parametreleri bu
+örneklerde seçildi, tavlama Java yerine tarayıcıda koştu ve Timefold için benzer bir parametre taraması yapılmadı.
+
+Java yöntemlerini tekrarlamak için (koşu başına saniye, tohum sayısı):
+
+```
+mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.mainClass=com.aytugakin.ttexecuter.engine.comparison.Comparison "-Dexec.args=20 5"
+```
+
 ## Yol haritası
 
 1. [x] Domain modeli, kısıtlar, testler, örnek veri
-2. [ ] Genetik algoritma ile karşılaştırma
-3. [ ] API ve kalıcılık
-4. [ ] Arayüz
-5. [ ] Açıklamalar, içe/dışa aktarma, doğal dille kural girme
+2. [x] Genetik algoritma ile karşılaştırma
+3. [x] Arayüz
+4. [x] Excel ile veri alma ve aktarma
+5. [x] Sunucusuz, tarayıcıda çalışan sürüm
+6. [x] "Neden çözüm yok?" açıklaması, yedekleme
+7. [ ] Doğal dille kural girme
 
 ## Bilinen sınırlar
 
 - Öğretmen ve şube atamaları girdi olarak verilir, çözücü bunları seçmez.
+- Planlar tarayıcılar arasında eşitlenmez. Yedek dosyasıyla elle taşınabilir.
 - Haftalar aynıdır; tek/çift hafta ayrımı yoktur.
+
+## Lisans
+
+[Apache 2.0](LICENSE). Karşılaştırma için [Timefold](https://github.com/TimefoldAI/timefold-solver)'un açık kaynak sürümü kullanılır.

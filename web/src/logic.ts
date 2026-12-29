@@ -1,0 +1,196 @@
+import { fitsDay } from './solver/evaluate'
+import type { Day, Grid, Lesson, PlanInput, Room, Section, Timetable } from './types'
+
+export const newId = () => crypto.randomUUID().slice(0, 8)
+
+const overlaps = (a: Lesson, day: Day, period: number, duration: number) =>
+  a.day === day && a.period < period + duration && period < a.period + a.duration
+
+/** Hard rules that putting the lesson there would break, for hints before it is actually moved. */
+export function brokenRules(
+  input: PlanInput,
+  timetable: Timetable,
+  lesson: Lesson,
+  day: Day,
+  period: number,
+  roomId: string,
+): string[] {
+  const broken: string[] = []
+  const end = period + lesson.duration
+  if (!fitsDay(input, period, lesson.duration)) broken.push('Block fits day')
+
+  const sections = new Map(input.sections.map(s => [s.id, s]))
+  const section = sections.get(lesson.sectionId)
+  const teacher = input.teachers.find(t => t.id === section?.teacherId)
+  if (teacher?.unavailable.some(s => s.day === day && s.period >= period && s.period < end)) {
+    broken.push('Teacher unavailable')
+  }
+  const others = timetable.lessons.filter(l => l.id !== lesson.id && overlaps(l, day, period, lesson.duration))
+  if (others.some(l => sections.get(l.sectionId)?.teacherId === section?.teacherId)) broken.push('Teacher conflict')
+  if (others.some(l => l.groupIds.some(g => lesson.groupIds.includes(g)))) broken.push('Student group conflict')
+  if (others.some(l => l.roomId === roomId)) broken.push('Room conflict')
+  return broken
+}
+
+export const suitableRooms = (rooms: Room[], section: Section, students: number) =>
+  rooms.filter(r => r.type === section.roomType && r.capacity >= students)
+
+/** The lesson's own room if it is free then, else another suitable one that is, else its own after all. */
+export function roomFor(input: PlanInput, timetable: Timetable, lesson: Lesson, day: Day, period: number): string {
+  const section = input.sections.find(s => s.id === lesson.sectionId)!
+  const candidates = [
+    lesson.roomId,
+    ...(section.preferredRoomId ? [section.preferredRoomId] : []),
+    ...suitableRooms(input.rooms, section, lesson.studentCount).map(r => r.id),
+  ]
+  return (
+    candidates.find(id => !brokenRules(input, timetable, lesson, day, period, id).includes('Room conflict')) ??
+    lesson.roomId
+  )
+}
+
+export type Placed = { lesson: Lesson; lane: number; lanes: number }
+
+/** Clashing lessons of one day are shown side by side: each gets a lane of its own. */
+export function sideBySide(lessons: Lesson[]): Placed[] {
+  const sorted = [...lessons].sort((a, b) => a.period - b.period || a.id.localeCompare(b.id))
+  const result: Placed[] = []
+  let cluster: Placed[] = []
+  let laneEnds: number[] = []
+  const close = () => {
+    for (const placed of cluster) placed.lanes = laneEnds.length
+    result.push(...cluster)
+    cluster = []
+    laneEnds = []
+  }
+  for (const lesson of sorted) {
+    if (laneEnds.every(end => end <= lesson.period)) close()
+    let lane = laneEnds.findIndex(end => end <= lesson.period)
+    if (lane < 0) lane = laneEnds.length
+    laneEnds[lane] = lesson.period + lesson.duration
+    cluster.push({ lesson, lane, lanes: 1 })
+  }
+  close()
+  return result
+}
+
+/** Drops leftovers of things deleted in the editor, which nothing could be done with. */
+export function withoutLeftovers(input: PlanInput): PlanInput {
+  const sectionIds = new Set(input.sections.map(s => s.id))
+  const roomIds = new Set(input.rooms.map(r => r.id))
+  const groupIds = new Set(input.groups.map(g => g.id))
+  const lessonIds = new Set(input.sections.flatMap(s => s.meetings.map((_, i) => `${s.id}#${i + 1}`)))
+  const inWeek = (day: Day, period: number) => input.grid.days.includes(day) && period < input.grid.periods.length
+  return {
+    ...input,
+    grid: { ...input.grid, breakAfter: input.grid.breakAfter.filter(p => p < input.grid.periods.length - 1) },
+    teachers: input.teachers.map(t => ({ ...t, unavailable: t.unavailable.filter(s => inWeek(s.day, s.period)) })),
+    sections: input.sections.map(s => ({
+      ...s,
+      preferredRoomId: s.preferredRoomId && roomIds.has(s.preferredRoomId) ? s.preferredRoomId : null,
+      groupIds: s.groupIds.filter(id => groupIds.has(id)),
+    })),
+    enrollments: input.enrollments.filter(e => sectionIds.has(e.sectionId)),
+    pins: input.pins.filter(p => lessonIds.has(p.lessonId) && roomIds.has(p.roomId) && inWeek(p.day, p.period)),
+  }
+}
+
+/**
+ * Data read from Excel knows things by name only. Whatever has the same name in the plan keeps its id, so that the
+ * timetable and pinned lessons survive; so do the rule weights, which the workbook does not contain.
+ */
+export function mergeImported(imported: PlanInput, plan: PlanInput): PlanInput {
+  const keepIds = (fresh: { id: string; name: string }[], old: { id: string; name: string }[]) => {
+    const left = [...old]
+    return new Map(
+      fresh.map(x => {
+        const i = left.findIndex(y => y.name === x.name)
+        return [x.id, i < 0 ? newId() : left.splice(i, 1)[0].id]
+      }),
+    )
+  }
+  const teachers = keepIds(imported.teachers, plan.teachers)
+  const rooms = keepIds(imported.rooms, plan.rooms)
+  const groups = keepIds(imported.groups, plan.groups)
+  const sections = keepIds(imported.sections, plan.sections)
+  return {
+    ...imported,
+    teachers: imported.teachers.map(t => ({ ...t, id: teachers.get(t.id)! })),
+    rooms: imported.rooms.map(r => ({ ...r, id: rooms.get(r.id)! })),
+    groups: imported.groups.map(g => ({ ...g, id: groups.get(g.id)! })),
+    sections: imported.sections.map(s => ({
+      ...s,
+      id: sections.get(s.id)!,
+      teacherId: teachers.get(s.teacherId)!,
+      preferredRoomId: s.preferredRoomId && rooms.get(s.preferredRoomId)!,
+      groupIds: s.groupIds.map(id => groups.get(id)!),
+    })),
+    enrollments: imported.enrollments.map(e => ({ ...e, sectionId: sections.get(e.sectionId)! })),
+    weights: plan.weights,
+    pins: plan.pins,
+  }
+}
+
+/** What still has to be filled in before the plan can be saved, in the user's words. */
+export function missing(input: PlanInput): string[] {
+  const problems: string[] = []
+  if (!input.name.trim()) problems.push('Planın adı boş.')
+  if (!input.grid.days.length) problems.push('En az bir gün seç.')
+  if (!input.grid.periods.length) problems.push('En az bir ders saati ekle.')
+  input.grid.periods.forEach((p, i) => {
+    if (!p.start || !p.end || p.start >= p.end) problems.push(`${i + 1}. ders saatinin bitişi başlangıcından sonra olmalı.`)
+    else if (i > 0 && p.start < input.grid.periods[i - 1].end) problems.push(`${i + 1}. ders saati bir öncekiyle çakışıyor.`)
+  })
+  const nameless = (list: { name: string }[], what: string) => {
+    if (list.some(x => !x.name.trim())) problems.push(`Adı boş ${what} var.`)
+  }
+  nameless(input.teachers, 'öğretmen')
+  nameless(input.rooms, 'mekân')
+  nameless(input.groups, 'grup')
+  nameless(input.sections, 'ders')
+  for (const r of input.rooms) if (!(r.capacity >= 1)) problems.push(`“${r.name}”: kapasite en az 1 olmalı.`)
+  for (const g of input.groups) if (!(g.size >= 1)) problems.push(`“${g.name}”: öğrenci sayısı en az 1 olmalı.`)
+  const teacherIds = new Set(input.teachers.map(t => t.id))
+  for (const s of input.sections) {
+    if (!teacherIds.has(s.teacherId)) problems.push(`“${s.name}”: öğretmen seç.`)
+    if (!s.meetings.length) problems.push(`“${s.name}”: haftalık saatleri yaz, örneğin 2+2+1.`)
+  }
+  return problems
+}
+
+/** "2+2+1" to [2, 2, 1]; anything else to an empty list. */
+export function parseMeetings(text: string): number[] {
+  const parts = text.split(/[+,\s]+/).filter(Boolean)
+  return parts.every(p => /^\d{1,2}$/.test(p) && +p >= 1 && +p <= 24) ? parts.map(Number) : []
+}
+
+export const time = (text: string) => text.slice(0, 5)
+
+export const span = (grid: Grid, period: number, duration: number) =>
+  `${time(grid.periods[period].start)}–${time(grid.periods[Math.min(period + duration, grid.periods.length) - 1].end)}`
+
+/** A stable colour per section. */
+export function hue(text: string): number {
+  let hash = 0
+  for (const char of text) hash = (hash * 31 + char.codePointAt(0)!) >>> 0
+  return (hash * 137) % 360
+}
+
+export const EMPTY_PLAN: PlanInput = {
+  name: 'Yeni plan',
+  grid: {
+    days: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+    periods: [9, 10, 11, 12, 14, 15, 16, 17].map(h => {
+      const hour = String(h).padStart(2, '0')
+      return { start: `${hour}:00`, end: `${hour}:50` }
+    }),
+    breakAfter: [3],
+  },
+  rooms: [],
+  teachers: [],
+  groups: [],
+  sections: [],
+  enrollments: [],
+  weights: {},
+  pins: [],
+}
