@@ -70,6 +70,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (max-width: 40rem) { .list li { grid-template-columns: 1fr auto; } }
 
 .list .tagline { color: var(--ink); font-size: 1.1rem; margin-bottom: 0.3rem; }
+.star { float: right; margin: 0.4rem 0 0.4rem 1rem; padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); text-decoration: none; font-size: 0.9rem; }
+.star:hover { border-color: var(--accent); }
+.star span { color: light-dark(#b7791f, #e8b54a); }
 .highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem 1.5rem; margin: 0; }
 .highlights dt { font-weight: 600; }
 .highlights dd { margin: 0; color: var(--muted); font-size: 0.9rem; }
