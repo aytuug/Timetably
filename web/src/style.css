@@ -138,3 +138,5 @@ aside section { background: var(--sheet); border: 1px solid var(--line); border-
 .availability button[aria-pressed='true'] { background: var(--bad-soft); color: var(--bad); }
 .savebar { position: fixed; inset: auto 0 0; display: flex; gap: 0.6rem; align-items: center; justify-content: flex-end; padding: 0.7rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
 .savebar ul { margin-right: auto; color: var(--bad); font-size: 0.87rem; }
+.problems { flex-basis: 100%; }
+.problems ul { margin-top: 0.4rem; padding-left: 1.2rem; list-style: disc; max-height: 18rem; overflow-y: auto; }

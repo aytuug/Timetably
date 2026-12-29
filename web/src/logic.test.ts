@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Lesson, PlanInput, Timetable } from './api'
-import { brokenRules, EMPTY_PLAN, missing, parseMeetings, roomFor, sideBySide, withoutLeftovers } from './logic'
+import { brokenRules, EMPTY_PLAN, mergeImported, missing, parseMeetings, roomFor, sideBySide, withoutLeftovers } from './logic'
 
 const lesson = (id: string, period: number, duration = 1, more: Partial<Lesson> = {}): Lesson => ({
   id: `${id}#1`, sectionId: id, groupIds: [id], studentCount: 20, roomId: 'R1', day: 'MONDAY', period, duration,
@@ -72,4 +72,21 @@ test('reads weekly hours', () => {
   expect(parseMeetings('2, 1')).toEqual([2, 1])
   expect(parseMeetings('2+x')).toEqual([])
   expect(parseMeetings('0')).toEqual([])
+})
+
+test('data from Excel keeps the ids of what is already in the plan', () => {
+  const plan = { ...input, weights: { 'Teacher gaps': { hard: 0, soft: 3 } } }
+  const imported: PlanInput = {
+    ...EMPTY_PLAN,
+    teachers: [{ id: 'x', name: 'T1', unavailable: [] }, { id: 'y', name: 'Yeni', unavailable: [] }],
+    sections: ['A', 'A'].map((name, i) => ({ ...input.sections[0], id: `s${i}`, name, teacherId: i ? 'y' : 'x' })),
+    enrollments: [{ studentId: '1', sectionId: 's0' }],
+  }
+  const merged = mergeImported(imported, plan)
+  expect(merged.teachers[0].id).toBe('T1')
+  expect(merged.sections[0]).toMatchObject({ id: 'A', teacherId: 'T1' })
+  expect(merged.sections[1].id).not.toBe('A') // a second lesson of the same name is a new one
+  expect(merged.sections[1].teacherId).toBe(merged.teachers[1].id)
+  expect(merged.enrollments[0].sectionId).toBe('A')
+  expect(merged.weights).toBe(plan.weights)
 })

@@ -66,16 +66,18 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isFile = body instanceof FormData
   let response: Response
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || isFile ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('OFFLINE', 'No connection')
   }
+  if (response.status === 413) throw new ApiError('TOO_LARGE', response.statusText)
   const text = await response.text()
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T
   try {
@@ -99,5 +101,12 @@ export const api = {
   move: (id: string, place: Pin, pinned: boolean) =>
     call<Timetable>('PUT', `/plans/${id}/placement`, { place, pinned }),
   rules: () => call<Record<string, Weight>>('GET', '/rules'),
+  readWorkbook: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return call<PlanInput>('POST', '/import', form)
+  },
+  templateUrl: '/api/template.xlsx',
+  dataUrl: (id: string) => `/api/plans/${id}/data.xlsx`,
   excelUrl: (id: string) => `/api/plans/${id}/timetable.xlsx`,
 }

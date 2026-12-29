@@ -203,6 +203,24 @@ class PlanApiTest {
         return mvc.put().uri(url).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
+    @Test
+    void dataTravelsThroughExcel() throws Exception {
+        String url = created(post(SMALL));
+        byte[] workbook = mvc.get().uri(url + "/data.xlsx").exchange().getResponse().getContentAsByteArray();
+        MvcTestResult read = upload(workbook);
+        assertThat(read).hasStatusOk();
+        created(post(body(read).toString()));
+
+        assertThat(upload(mvc.get().uri("/api/template.xlsx").exchange().getResponse().getContentAsByteArray())).hasStatusOk();
+        MvcTestResult wrong = upload(new byte[] {1, 2, 3});
+        assertThat(wrong).hasStatus(422);
+        assertThat(body(wrong).get("problems").size()).isEqualTo(1);
+    }
+
+    private MvcTestResult upload(byte[] workbook) {
+        return mvc.post().uri("/api/import").multipart().file("file", workbook).exchange();
+    }
+
     private MvcTestResult move(String url, String lesson, int period, String room, boolean pinned) {
         return mvc.put().uri(url + "/placement").contentType(MediaType.APPLICATION_JSON).content("""
                 {"place": {"lessonId": "%s", "day": "MONDAY", "period": %d, "roomId": "%s"}, "pinned": %s}"""

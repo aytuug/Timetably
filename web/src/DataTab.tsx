@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Grid, type PlanInput, type RoomType, type Section, type Slot, type Weight } from './api'
+import { ImportButton } from './ImportButton'
 import { ADJUSTABLE_RULES, ALL_DAYS, DAYS, ROOM_TYPES, RULES } from './labels'
-import { newId, parseMeetings, time } from './logic'
+import { mergeImported, newId, parseMeetings, time } from './logic'
 
 type Props = { input: PlanInput; onChange: (input: PlanInput) => void }
 
 const TABS = { general: 'Genel', teachers: 'Öğretmenler', rooms: 'Mekânlar', groups: 'Gruplar', sections: 'Dersler', rules: 'Kurallar' }
 
-export function DataTab({ input, onChange, disabled }: Props & { disabled: boolean }) {
+export function DataTab({ planId, input, onChange, disabled }: Props & { planId: string; disabled: boolean }) {
   const [tab, setTab] = useState<keyof typeof TABS>('general')
+  const [imports, setImports] = useState(0)
   const Editor = { general: General, teachers: Teachers, rooms: Rooms, groups: Groups, sections: Sections, rules: Rules }[tab]
   const count = (key: string) => {
     const list = input[key as keyof PlanInput]
@@ -21,8 +23,16 @@ export function DataTab({ input, onChange, disabled }: Props & { disabled: boole
           <button key={key} aria-current={key === tab} onClick={() => setTab(key as keyof typeof TABS)}>{label}{count(key)}</button>
         ))}
       </nav>
+      <div className="actions">
+        <a className="button" href={api.dataUrl(planId)} download>Kayıtlı verileri Excel'e al</a>
+        <ImportButton label="Excel'den yükle" disabled={disabled} onRead={read => {
+          onChange(mergeImported(read, input))
+          setImports(imports + 1)
+        }} />
+        {imports > 0 && <p className="hint" role="status">Excel'deki veriler alındı. Gözden geçirip kaydet.</p>}
+      </div>
       <fieldset disabled={disabled}>
-        <Editor input={input} onChange={onChange} />
+        <Editor key={imports} input={input} onChange={onChange} />
       </fieldset>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Plan, type Summary } from './api'
+import { ImportButton } from './ImportButton'
 import { errorText, statusText } from './labels'
 import { EMPTY_PLAN } from './logic'
 
@@ -43,6 +44,10 @@ export function PlanList() {
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="primary" disabled={busy} onClick={() => open(() => api.create(EMPTY_PLAN))}>Yeni plan</button>
+        <ImportButton label="Excel'den al" disabled={busy} onRead={async input => {
+          location.hash = `#/plan/${(await api.create(input)).summary.id}`
+        }} />
+        <a className="button" href={api.templateUrl} download>Excel şablonunu indir</a>
         <button disabled={busy} onClick={() => open(() => api.createSample('HIGH_SCHOOL'))}>Örnek lise ekle</button>
         <button disabled={busy} onClick={() => open(() => api.createSample('UNIVERSITY'))}>Örnek üniversite ekle</button>
       </div>

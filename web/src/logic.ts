@@ -95,6 +95,42 @@ export function withoutLeftovers(input: PlanInput): PlanInput {
   }
 }
 
+/**
+ * Data read from Excel knows things by name only. Whatever has the same name in the plan keeps its id, so that the
+ * timetable and pinned lessons survive; so do the rule weights, which the workbook does not contain.
+ */
+export function mergeImported(imported: PlanInput, plan: PlanInput): PlanInput {
+  const keepIds = (fresh: { id: string; name: string }[], old: { id: string; name: string }[]) => {
+    const left = [...old]
+    return new Map(
+      fresh.map(x => {
+        const i = left.findIndex(y => y.name === x.name)
+        return [x.id, i < 0 ? newId() : left.splice(i, 1)[0].id]
+      }),
+    )
+  }
+  const teachers = keepIds(imported.teachers, plan.teachers)
+  const rooms = keepIds(imported.rooms, plan.rooms)
+  const groups = keepIds(imported.groups, plan.groups)
+  const sections = keepIds(imported.sections, plan.sections)
+  return {
+    ...imported,
+    teachers: imported.teachers.map(t => ({ ...t, id: teachers.get(t.id)! })),
+    rooms: imported.rooms.map(r => ({ ...r, id: rooms.get(r.id)! })),
+    groups: imported.groups.map(g => ({ ...g, id: groups.get(g.id)! })),
+    sections: imported.sections.map(s => ({
+      ...s,
+      id: sections.get(s.id)!,
+      teacherId: teachers.get(s.teacherId)!,
+      preferredRoomId: s.preferredRoomId && rooms.get(s.preferredRoomId)!,
+      groupIds: s.groupIds.map(id => groups.get(id)!),
+    })),
+    enrollments: imported.enrollments.map(e => ({ ...e, sectionId: sections.get(e.sectionId)! })),
+    weights: plan.weights,
+    pins: plan.pins,
+  }
+}
+
 /** What still has to be filled in before the plan can be saved, in the user's words. */
 export function missing(input: PlanInput): string[] {
   const problems: string[] = []

@@ -68,6 +68,10 @@ export function errorText(error: unknown, input?: PlanInput): string {
       return 'Plan bu sırada başka bir yerde değişti. Güncel hâli yüklendi, tekrar dene.'
     case 'NOT_FOUND':
       return 'Bu plan bulunamadı; silinmiş olabilir.'
+    case 'TOO_LARGE':
+      return 'Dosya 5 MB sınırını aşıyor.'
+    case 'WORKBOOK':
+      return 'Excel dosyası alınamadı. Şunları düzeltip yeniden yükle:'
     case 'INVALID':
       return 'Veriler kaydedilemedi: ' + error.problems.slice(0, 5).join('; ')
     default:

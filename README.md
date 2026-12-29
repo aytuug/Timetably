@@ -13,6 +13,7 @@ docker compose up --build
 Sonra tarayıcıda `http://localhost:8080` adresini aç. Denemek için "Örnek lise ekle", ardından "Program oluştur" yeterli.
 
 - **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
+- **Excel'den al:** şablonu indir, doldur, geri yükle; hatalar sayfa ve satır numarasıyla listelenir. Var olan bir planın verileri de Excel'e alınıp düzenlenebilir
 - **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
 - **İyileştir:** elle taşınan dersleri yerinde tutup kalanını yeniden düzenler
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
@@ -31,6 +32,8 @@ Arayüzün yaptığı her şey API ile de yapılabilir:
 | `GET /api/plans/{id}/timetable` | Programı ve varsa kural ihlallerini verir |
 | `PUT /api/plans/{id}/placement` | Bir dersi elle taşır, istenirse sabitler |
 | `GET /api/plans/{id}/timetable.xlsx` | Excel: tüm dersler, ayrıca her grup, öğretmen ve mekân için haftalık sayfa |
+| `GET /api/template.xlsx`, `GET /api/plans/{id}/data.xlsx` | Veri girişi için şablon; aynı biçimde planın verileri |
+| `POST /api/import` | Doldurulmuş şablonu okuyup plan verisi olarak döndürür (kaydetmez) |
 
 Kullanıcı hesabı henüz yoktur; bu yüzden uygulama yalnızca aynı bilgisayardan erişime açıktır.
 
@@ -90,7 +93,9 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 2. [x] Genetik algoritma ile karşılaştırma
 3. [x] API ve kalıcılık
 4. [x] Arayüz
-5. [ ] Açıklamalar, Excel'den veri alma, doğal dille kural girme (Excel'e aktarma hazır)
+5. [x] Excel ile veri alma ve aktarma
+6. [ ] "Neden çözüm yok?" açıklaması
+7. [ ] Doğal dille kural girme
 
 ## Bilinen sınırlar
 

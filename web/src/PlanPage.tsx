@@ -138,7 +138,7 @@ export function PlanPage({ id }: { id: string }) {
 
       {tab === 'data' ? (
         <>
-          <DataTab input={draft ?? plan.input} onChange={setDraft} disabled={solving || busy} />
+          <DataTab planId={id} input={draft ?? plan.input} onChange={setDraft} disabled={solving || busy} />
           {draft && (
             <div className="savebar">
               {problems.length > 0 && (

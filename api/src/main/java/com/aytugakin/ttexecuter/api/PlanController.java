@@ -10,12 +10,9 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -34,8 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/plans")
 class PlanController {
-
-    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     enum Sample { HIGH_SCHOOL, UNIVERSITY }
 
@@ -153,11 +148,14 @@ class PlanController {
     @GetMapping("/{id}/timetable.xlsx")
     ResponseEntity<byte[]> excel(@PathVariable UUID id) {
         Plan plan = findSolved(id);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, XLSX)
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename(plan.input().name() + ".xlsx", StandardCharsets.UTF_8).build().toString())
-                .body(ExcelExport.of(plan.timetable(), plan.summary().score().hard() == 0));
+        return Xlsx.download(plan.input().name(), ExcelExport.of(plan.timetable(), plan.summary().score().hard() == 0));
+    }
+
+    /** The plan's data in the format of the template: edit it and import it again. */
+    @GetMapping("/{id}/data.xlsx")
+    ResponseEntity<byte[]> data(@PathVariable UUID id) {
+        PlanInput input = find(id).input();
+        return Xlsx.download(input.name() + " - Veriler", DataWorkbookWriter.write(input));
     }
 
     private Plan findSolved(UUID id) {
