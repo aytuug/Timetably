@@ -1,17 +1,45 @@
 # ttexecuter v2
 
-Üniversiteler ve okullar için ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
+Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
 
 ## Çalıştırma
 
-Java 25 ve Maven gerekir.
+Yalnızca Docker gerekir:
+
+```
+docker compose up --build
+```
+
+API `http://localhost:8080` adresinde açılır. Örnek liseyi yükleyip çözmek ve Excel olarak indirmek için:
+
+```
+curl -i -X POST localhost:8080/api/plans/samples/HIGH_SCHOOL     # Location başlığında planın adresi döner
+curl -X POST "localhost:8080/api/plans/<id>/solve?seconds=30"
+curl -OJ localhost:8080/api/plans/<id>/timetable.xlsx
+```
+
+| İstek | İş |
+|---|---|
+| `GET, POST /api/plans` | Planları listeler, yeni plan ekler |
+| `GET, PUT, DELETE /api/plans/{id}` | Planı getirir, değiştirir, siler |
+| `POST /api/plans/samples/{HIGH_SCHOOL\|UNIVERSITY}` | Örnek plan ekler |
+| `POST /api/plans/{id}/solve?seconds=30` | Arka planda çözmeye başlar; ilerleme `GET` ile izlenir |
+| `POST /api/plans/{id}/stop` | Çözmeyi durdurur, o ana kadarki en iyi programı saklar |
+| `GET /api/plans/{id}/timetable` | Programı ve varsa kural ihlallerini verir |
+| `GET /api/plans/{id}/timetable.xlsx` | Excel: tüm dersler, ayrıca her grup, öğretmen ve mekân için haftalık sayfa |
+
+Kullanıcı hesabı henüz yoktur; bu yüzden uygulama yalnızca aynı bilgisayardan erişime açıktır.
+
+## Geliştirme
+
+Java 25 ve Maven gerekir. API testleri gerçek PostgreSQL ile çalıştığı için Docker açık olmalıdır.
 
 ```
 mvn test
 mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.args=30
 ```
 
-İkinci komut örnek lise ve üniversiteyi 30'ar saniye çözüp sonucu yazdırır.
+İkinci komut örnek lise ve üniversiteyi API olmadan 30'ar saniye çözüp sonucu yazdırır.
 
 ## Model
 
@@ -50,9 +78,9 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 
 1. [x] Domain modeli, kısıtlar, testler, örnek veri
 2. [x] Genetik algoritma ile karşılaştırma
-3. [ ] API ve kalıcılık
+3. [x] API ve kalıcılık
 4. [ ] Arayüz
-5. [ ] Açıklamalar, içe/dışa aktarma, doğal dille kural girme
+5. [ ] Açıklamalar, Excel'den veri alma, doğal dille kural girme (Excel'e aktarma hazır)
 
 ## Bilinen sınırlar
 

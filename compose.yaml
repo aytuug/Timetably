@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/ttexecuter
+      SERVER_ADDRESS: 0.0.0.0
+    # Reachable from this computer only, because there are no user accounts yet.
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ttexecuter
+      POSTGRES_PASSWORD: ttexecuter
+      POSTGRES_DB: ttexecuter
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U ttexecuter
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

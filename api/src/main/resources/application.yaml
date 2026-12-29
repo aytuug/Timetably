@@ -1,0 +1,15 @@
+spring:
+  application.name: ttexecuter
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ttexecuter}
+    username: ${DATABASE_USER:ttexecuter}
+    password: ${DATABASE_PASSWORD:ttexecuter}
+  mvc.problemdetails.enabled: true
+
+server:
+  # There are no user accounts yet, so only this computer may connect unless told otherwise.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+ttexecuter:
+  # Each solver keeps one processor core busy; further plans wait in line.
+  parallel-solvers: 2
