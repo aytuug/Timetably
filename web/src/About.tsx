@@ -21,15 +21,10 @@ export function Highlights() {
 export function Footer() {
   return (
     <footer className="author">
-      <p>
-        <strong>Geliştiren: Aytuğ Akın.</strong> Timetably bitirme projem olarak başladı, yıllar sonra sıfırdan yazdım.
-        Ücretsiz ve açık kaynak.
-      </p>
-      <p className="links">
-        <a href="#/nasil-calisiyor">Nasıl çalışıyor?</a>
-        <External href={AUTHOR}>GitHub profilim</External>
-        <External href={SOURCE}>Kaynak kod</External>
-      </p>
+      <span>Aytuğ Akın</span>
+      <External href={AUTHOR}>GitHub</External>
+      <External href={SOURCE}>Açık kaynak</External>
+      <a href="#/nasil-calisiyor">Nasıl çalışıyor?</a>
     </footer>
   )
 }

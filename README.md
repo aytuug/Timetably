@@ -1,6 +1,6 @@
 # Timetably
 
-Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Geliştiren: [Aytuğ Akın](https://github.com/aytuug). Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
+Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
 
 Her şey tarayıcıda çalışır: sunucu, veritabanı ve üyelik yoktur. Girilen veriler bilgisayardan çıkmaz; derlenen sayfa
 tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
