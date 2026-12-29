@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Footer, Highlights, StarButton } from './About'
+import { Footer, Highlights } from './About'
 import { readBackup, writeBackup, type Restored } from './backup'
 import { download } from './files'
 import { ImportButton, readExcel } from './ImportButton'
@@ -48,7 +48,6 @@ export function PlanList() {
   return (
     <main className="list">
       <header>
-        <StarButton />
         <h1>Timetably</h1>
         <p className="tagline">Üniversiteler ve okullar için ücretsiz ders programı oluşturucu</p>
         <p>
