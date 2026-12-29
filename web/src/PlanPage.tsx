@@ -48,7 +48,7 @@ export function PlanPage({ id }: { id: string }) {
   const solving = solvingSince !== undefined
 
   useEffect(() => {
-    if (plan) document.title = `${plan.input.name} · Ders Programı`
+    if (plan) document.title = `${plan.input.name} · Timetably`
   }, [plan])
 
   useEffect(() => {

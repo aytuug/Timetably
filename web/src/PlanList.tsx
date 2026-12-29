@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Footer, Highlights } from './About'
 import { download } from './download'
 import { ImportButton } from './ImportButton'
 import { errorText } from './labels'
@@ -14,7 +15,7 @@ export function PlanList() {
 
   const load = () => listPlans().then(setPlans, e => setError(errorText(e)))
   useEffect(() => {
-    document.title = 'Ders Programı'
+    document.title = 'Timetably · Ücretsiz ders programı oluşturucu'
     void load()
   }, [])
 
@@ -37,10 +38,10 @@ export function PlanList() {
   return (
     <main className="list">
       <header>
-        <h1>Ders programı oluştur</h1>
+        <h1>Timetably</h1>
+        <p className="tagline">Üniversiteler ve okullar için ücretsiz ders programı oluşturucu</p>
         <p>
-          Okulun ya da bölümün verilerini gir, programı oluştur, elle düzelt, Excel olarak indir. Ücretsiz ve açık
-          kaynak; üyelik gerekmez.
+          Bölümünün ya da okulunun verilerini gir, programı oluştur, elle düzelt, Excel olarak indir.
         </p>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
@@ -68,10 +69,12 @@ export function PlanList() {
           <ul>{plans.map(plan => <Row key={plan.id} plan={plan} onRemove={() => remove(plan)} />)}</ul>
         </section>
       )}
+      <Highlights />
       <p className="hint">
         Verilerin bu bilgisayardan çıkmaz; planlar yalnızca bu tarayıcıda saklanır. Tarayıcı geçmişini ve site verilerini
         silersen planlar da silinir, bu yüzden önemli planları Excel olarak da sakla.
       </p>
+      <Footer />
     </main>
   )
 }
