@@ -23,12 +23,17 @@ public final class TimetableSolver {
 
     /** Uses the whole time limit to improve the timetable. The result may still be infeasible: check it. */
     public static Timetable solve(Timetable problem, Duration limit) {
-        return solve(problem, new TerminationConfig().withSpentLimit(limit));
+        return solve(problem, limit, 0);
+    }
+
+    /** As above; different seeds explore differently, which matters when measuring. */
+    public static Timetable solve(Timetable problem, Duration limit, long seed) {
+        return solve(problem, new TerminationConfig().withSpentLimit(limit), seed);
     }
 
     /** Stops at the first valid timetable, or at the time limit. */
     public static Timetable solveUntilFeasible(Timetable problem, Duration limit) {
-        return solve(problem, new TerminationConfig().withSpentLimit(limit).withBestScoreFeasible(true));
+        return solve(problem, new TerminationConfig().withSpentLimit(limit).withBestScoreFeasible(true), 0);
     }
 
     /** Recalculates the score of a timetable that was built or edited by hand. */
@@ -38,10 +43,10 @@ public final class TimetableSolver {
                 .<Timetable, HardSoftScore>create(SolverFactory.<Timetable>create(config())).update(timetable));
     }
 
-    private static Timetable solve(Timetable problem, TerminationConfig termination) {
+    private static Timetable solve(Timetable problem, TerminationConfig termination, long seed) {
         problem.getLessons().forEach(Lesson::acceptCurrentPlace);
         return withOurClassLoader(() -> SolverFactory
-                .<Timetable>create(config().withTerminationConfig(termination)).buildSolver().solve(problem));
+                .<Timetable>create(config().withRandomSeed(seed).withTerminationConfig(termination)).buildSolver().solve(problem));
     }
 
     /**
@@ -64,7 +69,6 @@ public final class TimetableSolver {
                 .withSolutionClass(Timetable.class)
                 .withEntityClasses(Lesson.class)
                 .withConstraintProviderClass(TimetableConstraints.class)
-                .withRandomSeed(0L)
                 .withPhases(new ConstructionHeuristicPhaseConfig(), localSearch());
     }
 
