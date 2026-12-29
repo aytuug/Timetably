@@ -160,6 +160,12 @@ aside section { background: var(--sheet); border: 1px solid var(--line); border-
 .availability th { font-size: 0.78rem; font-weight: 400; padding: 0.15rem 0.3rem; text-align: left; }
 .availability button { width: 2.6rem; height: 1.8rem; padding: 0; }
 .availability button[aria-pressed='true'] { background: var(--bad-soft); color: var(--bad); }
+.sentences { width: min(100%, 48rem); }
+textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; width: 100%; resize: vertical; }
+.meanings { display: grid; gap: 0.6rem; }
+.meanings span { display: block; }
+.meanings q { color: var(--muted); }
+
 .savebar { position: fixed; inset: auto 0 0; display: flex; gap: 0.6rem; align-items: center; justify-content: flex-end; padding: 0.7rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
 .savebar ul { margin-right: auto; color: var(--bad); font-size: 0.87rem; }
 .problems { flex-basis: 100%; }

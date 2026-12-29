@@ -1,5 +1,6 @@
+import { DAYS } from './labels'
 import { fitsDay } from './solver/evaluate'
-import type { Day, Grid, Lesson, PlanInput, Room, Section, Timetable } from './types'
+import type { Day, Grid, Lesson, PlanInput, Room, Section, Slot, Timetable } from './types'
 
 export const newId = () => crypto.randomUUID().slice(0, 8)
 
@@ -168,6 +169,24 @@ export const time = (text: string) => text.slice(0, 5)
 
 export const span = (grid: Grid, period: number, duration: number) =>
   `${time(grid.periods[period].start)}–${time(grid.periods[Math.min(period + duration, grid.periods.length) - 1].end)}`
+
+/** "Pazartesi 1-4; Cuma 7; Salı", counting periods from one; a day on its own is the whole day. */
+export function unavailableText(input: PlanInput, slots: Slot[]): string {
+  const count = input.grid.periods.length
+  return input.grid.days.flatMap(day => {
+    const away = input.grid.periods.map((_, period) => slots.some(s => s.day === day && s.period === period))
+    if (away.every(Boolean)) return DAYS[day]
+    const parts: string[] = []
+    for (let from = 0; from < count; from++) {
+      if (!away[from]) continue
+      let to = from
+      while (away[to + 1]) to++
+      parts.push(`${DAYS[day]} ${from + 1}${to > from ? `-${to + 1}` : ''}`)
+      from = to
+    }
+    return parts
+  }).join('; ')
+}
 
 /** A stable colour per section. */
 export function hue(text: string): number {

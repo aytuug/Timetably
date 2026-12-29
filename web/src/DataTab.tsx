@@ -4,11 +4,12 @@ import type { Grid, PlanInput, RoomType, Section, Slot, Weight } from './types'
 import { download } from './files'
 import { ImportButton, readExcel } from './ImportButton'
 import { ADJUSTABLE_RULES, ALL_DAYS, DAYS, ROOM_TYPES, RULES } from './labels'
+import { Sentences } from './Sentences'
 import { mergeImported, newId, parseMeetings, time } from './logic'
 
 type Props = { input: PlanInput; onChange: (input: PlanInput) => void }
 
-const TABS = { general: 'Genel', teachers: 'Öğretmenler', rooms: 'Mekânlar', groups: 'Gruplar', sections: 'Dersler', rules: 'Kurallar' }
+const TABS = { general: 'Genel', teachers: 'Öğretmenler', rooms: 'Mekânlar', groups: 'Gruplar', sections: 'Dersler', rules: 'Kurallar', sentences: 'Cümleyle yaz' }
 
 export function DataTab({ saved, input, onChange, disabled, onBackup }: Props & {
   saved: PlanInput
@@ -17,7 +18,7 @@ export function DataTab({ saved, input, onChange, disabled, onBackup }: Props & 
 }) {
   const [tab, setTab] = useState<keyof typeof TABS>('general')
   const [imports, setImports] = useState(0)
-  const Editor = { general: General, teachers: Teachers, rooms: Rooms, groups: Groups, sections: Sections, rules: Rules }[tab]
+  const Editor = { general: General, teachers: Teachers, rooms: Rooms, groups: Groups, sections: Sections, rules: Rules, sentences: Sentences }[tab]
   const count = (key: string) => {
     const list = input[key as keyof PlanInput]
     return Array.isArray(list) && list.length ? ` (${list.length})` : ''

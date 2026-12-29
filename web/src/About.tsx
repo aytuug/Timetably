@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 
 const AUTHOR = 'https://github.com/aytuug'
-const SOURCE = `${AUTHOR}/ttexecuter-v2`
+const SOURCE = `${AUTHOR}/timetably`
 
 const External = ({ href, children }: { href: string; children: ReactNode }) =>
   <a href={href} target="_blank" rel="noopener">{children}</a>

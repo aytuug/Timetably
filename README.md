@@ -9,6 +9,7 @@ tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 
 - **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
 - **Excel'den al:** şablonu indir, doldur, geri yükle; hatalar sayfa ve satır numarasıyla listelenir. Var olan bir planın verileri de Excel'e alınıp düzenlenebilir
+- **Cümleyle yaz:** "Ayşe Yılmaz pazartesi öğleden sonra gelemez" gibi cümleleri kurala çevirir. Belirli cümle kalıplarını tarayıcıda çözer (yapay zekâ servisi kullanmaz); anlamadığı kelime olursa uygulamaz, söyler
 - **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
 - **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
 - **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
@@ -36,6 +37,7 @@ akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 - `web/src/solver`: çözücü (tavlama benzetimi). Birkaç Web Worker aynı anda farklı tohumlarla arar, en iyisi alınır.
 - `web/src/excel`: .xlsx okuma ve yazma
 - `web/src/diagnose.ts`: "Neden çözüm yok?" (ders saatlerini uygun saatlerle eşleştirir)
+- `web/src/understand.ts`: Türkçe cümleleri kurala çevirme
 - `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
 - `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
   çözücüsü, puanlarını Timefold'un aynı programlara verdiği puanlarla karşılaştıran testlerden geçer.
@@ -89,7 +91,7 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 4. [x] Excel ile veri alma ve aktarma
 5. [x] Sunucusuz, tarayıcıda çalışan sürüm
 6. [x] "Neden çözüm yok?" açıklaması, yedekleme
-7. [ ] Doğal dille kural girme
+7. [x] Doğal dille kural girme
 
 ## Bilinen sınırlar
 
