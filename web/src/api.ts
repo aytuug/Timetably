@@ -45,7 +45,7 @@ export type Lesson = Slot & {
   duration: number
   pinned: boolean
 }
-export type Violation = { rule: string; detail: string; lessonIds: string[] }
+export type Violation = { rule: string; lessonIds: string[] }
 export type Timetable = {
   valid: boolean
   costs: (Weight & { rule: string })[]
