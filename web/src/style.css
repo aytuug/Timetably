@@ -70,6 +70,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (max-width: 40rem) { .list li { grid-template-columns: 1fr auto; } }
 
 .list .tagline { color: var(--ink); font-size: 1.1rem; margin-bottom: 0.3rem; }
+.star { float: right; margin: 0.4rem 0 0.4rem 1rem; padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); text-decoration: none; font-size: 0.9rem; }
+.star:hover { border-color: var(--accent); }
+.star span { color: light-dark(#b7791f, #e8b54a); }
 .highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem 1.5rem; margin: 0; }
 .highlights dt { font-weight: 600; }
 .highlights dd { margin: 0; color: var(--muted); font-size: 0.9rem; }
@@ -160,6 +163,12 @@ aside section { background: var(--sheet); border: 1px solid var(--line); border-
 .availability th { font-size: 0.78rem; font-weight: 400; padding: 0.15rem 0.3rem; text-align: left; }
 .availability button { width: 2.6rem; height: 1.8rem; padding: 0; }
 .availability button[aria-pressed='true'] { background: var(--bad-soft); color: var(--bad); }
+.sentences { width: min(100%, 48rem); }
+textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; width: 100%; resize: vertical; }
+.meanings { display: grid; gap: 0.6rem; }
+.meanings span { display: block; }
+.meanings q { color: var(--muted); }
+
 .savebar { position: fixed; inset: auto 0 0; display: flex; gap: 0.6rem; align-items: center; justify-content: flex-end; padding: 0.7rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
 .savebar ul { margin-right: auto; color: var(--bad); font-size: 0.87rem; }
 .problems { flex-basis: 100%; }

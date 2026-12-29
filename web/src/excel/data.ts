@@ -1,6 +1,6 @@
 import { FileError } from '../files'
 import { ALL_DAYS, DAYS, ROOM_TYPES } from '../labels'
-import { EMPTY_PLAN, time } from '../logic'
+import { EMPTY_PLAN, time, unavailableText } from '../logic'
 import type { Day, Group, Period, PlanInput, Room, RoomType, Section, Slot, Teacher } from '../types'
 import { readWorkbook, writeWorkbook, type Cell, type ReadCell, type ReadSheet, type Sheet } from './workbook'
 
@@ -96,24 +96,6 @@ export function dataWorkbook(input: PlanInput) {
     table('Öğrenci kayıtları', [20, 32], input.enrollments.map(e => [e.studentId, section(e.sectionId)]),
       [{ column: 1, values: { sheet: 'Dersler' } }]),
   ])
-}
-
-/** "Pazartesi 1-4; Cuma 7; Salı", counting periods from one; a day on its own is the whole day. */
-function unavailableText(input: PlanInput, slots: Slot[]): string {
-  const count = input.grid.periods.length
-  return input.grid.days.flatMap(day => {
-    const away = input.grid.periods.map((_, period) => slots.some(s => s.day === day && s.period === period))
-    if (away.every(Boolean)) return DAYS[day]
-    const parts: string[] = []
-    for (let from = 0; from < count; from++) {
-      if (!away[from]) continue
-      let to = from
-      while (away[to + 1]) to++
-      parts.push(`${DAYS[day]} ${from + 1}${to > from ? `-${to + 1}` : ''}`)
-      from = to
-    }
-    return parts
-  }).join('; ')
 }
 
 /** People do not type names the same way twice: ignores case and extra spaces. */

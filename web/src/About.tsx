@@ -1,10 +1,17 @@
 import { useEffect, type ReactNode } from 'react'
 
 const AUTHOR = 'https://github.com/aytuug'
-const SOURCE = `${AUTHOR}/ttexecuter-v2`
+const SOURCE = `${AUTHOR}/timetably`
 
 const External = ({ href, children }: { href: string; children: ReactNode }) =>
   <a href={href} target="_blank" rel="noopener">{children}</a>
+
+/** GitHub has no address that gives a star right away; the button for it is at the top of the project's page. */
+export const StarButton = () => (
+  <a className="star" href={SOURCE} target="_blank" rel="noopener">
+    <span aria-hidden="true">★</span> GitHub'da yıldız ver
+  </a>
+)
 
 export function Highlights() {
   return (
