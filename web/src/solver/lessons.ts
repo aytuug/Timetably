@@ -1,4 +1,4 @@
-import type { Group, Lesson, PlanInput, Section } from '../api'
+import type { Group, Lesson, PlanInput, Section } from '../types'
 
 /** A lesson that still has to be given a place. */
 export type OpenLesson = Pick<Lesson, 'id' | 'sectionId' | 'groupIds' | 'studentCount' | 'duration'>

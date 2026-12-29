@@ -2,56 +2,46 @@
 
 Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
 
-## Çalıştırma
+Her şey tarayıcıda çalışır: sunucu, veritabanı ve üyelik yoktur. Girilen veriler bilgisayardan çıkmaz; derlenen sayfa
+tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 
-Yalnızca Docker gerekir:
-
-```
-docker compose up --build
-```
-
-Sonra tarayıcıda `http://localhost:8080` adresini aç. Denemek için "Örnek lise ekle", ardından "Program oluştur" yeterli.
+## Neler yapar?
 
 - **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
 - **Excel'den al:** şablonu indir, doldur, geri yükle; hatalar sayfa ve satır numarasıyla listelenir. Var olan bir planın verileri de Excel'e alınıp düzenlenebilir
 - **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
-- **İyileştir:** elle taşınan dersleri yerinde tutup kalanını yeniden düzenler
+- **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
 
-### API
+Planlar yalnızca o tarayıcıda (IndexedDB) saklanır; site verileri silinirse planlar da silinir.
 
-Arayüzün yaptığı her şey API ile de yapılabilir:
+## Çalıştırma
 
-| İstek | İş |
-|---|---|
-| `GET, POST /api/plans` | Planları listeler, yeni plan ekler |
-| `GET, PUT, DELETE /api/plans/{id}` | Planı getirir, değiştirir, siler |
-| `POST /api/plans/samples/{HIGH_SCHOOL\|UNIVERSITY}` | Örnek plan ekler |
-| `POST /api/plans/{id}/solve?seconds=30` | Arka planda çözmeye başlar; ilerleme `GET` ile izlenir |
-| `POST /api/plans/{id}/stop` | Çözmeyi durdurur, o ana kadarki en iyi programı saklar |
-| `GET /api/plans/{id}/timetable` | Programı ve varsa kural ihlallerini verir |
-| `PUT /api/plans/{id}/placement` | Bir dersi elle taşır, istenirse sabitler |
-| `GET /api/plans/{id}/timetable.xlsx` | Excel: tüm dersler, ayrıca her grup, öğretmen ve mekân için haftalık sayfa |
-| `GET /api/template.xlsx`, `GET /api/plans/{id}/data.xlsx` | Veri girişi için şablon; aynı biçimde planın verileri |
-| `POST /api/import` | Doldurulmuş şablonu okuyup plan verisi olarak döndürür (kaydetmez) |
-
-Kullanıcı hesabı henüz yoktur; bu yüzden uygulama yalnızca aynı bilgisayardan erişime açıktır.
-
-## Geliştirme
-
-Java 25, Maven ve Node.js 26 gerekir. API testleri gerçek PostgreSQL ile çalıştığı için Docker açık olmalıdır.
+Node.js 26 gerekir:
 
 ```
-mvn test
-cd web && npm install && npm test
+cd web
+npm install
+npm run dev
 ```
 
-Arayüzü geliştirirken `docker compose up` açıkken `web` klasöründe `npm run dev` çalıştır; değişiklikler anında görünür.
+Testler için `npm test`, yayınlanacak dosyalar (`web/dist`) için `npm run build`. Çıkan dosyalar herhangi bir statik
+sunucuda çalışır. GitHub Pages için depo ayarlarında Pages kaynağı "GitHub Actions" seçilir, sonra "Siteyi yayınla" iş
+akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 
-Motoru API olmadan denemek için (örnek lise ve üniversiteyi 30'ar saniye çözüp sonucu yazdırır):
+## Yapı
+
+- `web/src/solver`: çözücü (tavlama benzetimi). Birkaç Web Worker aynı anda farklı tohumlarla arar, en iyisi alınır.
+- `web/src/excel`: .xlsx okuma ve yazma
+- `web/src`: arayüz (React) ve tarayıcıdaki kayıt
+- `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
+  çözücüsü, puanlarını Timefold'un aynı programlara verdiği puanlarla karşılaştıran testlerden geçer.
+
+Java tarafı için Java 25 ve Maven gerekir: `mvn test`. Bir kural değişirse sitenin testlerindeki referans puanlar
+yeniden üretilir:
 
 ```
-mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.args=30
+mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.mainClass=com.aytugakin.ttexecuter.engine.comparison.ReferenceScores "-Dexec.args=web/src/solver/timefold-scores.json"
 ```
 
 ## Model
@@ -74,14 +64,15 @@ Her koşu 20 saniye ve tek iş parçacığı; 5 farklı tohum. Bütün sonuçlar
 | Memetik GA (GA + yerel arama) | 2/5 | -1/-50 | 5/5 | 0/-60 |
 | Memetik, çaprazlamasız | 5/5 | 0/-70 | 5/5 | 0/-13 |
 | Timefold | 4/5 | 0/-790 | 5/5 | 0/-162 |
+| Tavlama benzetimi (sitenin çözücüsü, tarayıcıda) | 5/5 | 0/-20 | 5/5 | 0/-16 |
 
 Puan: zorunlu kural / tercih cezası; 0/0 kusursuzdur. İşi yapan yerel aramadır, çaprazlama ise zarar verir:
 iki iyi programın karışımı genelde iyi bir program değildir.
 
-Bu tablo genel bir sıralama değildir: yalnızca iki örnek var, memetik GA'nın parametreleri bu örneklerde (başka
-tohumlarla) seçildi ve Timefold için benzer bir parametre taraması yapılmadı.
+Bu tablo genel bir sıralama değildir: yalnızca iki örnek var, memetik GA ile tavlamanın parametreleri bu
+örneklerde seçildi, tavlama Java yerine tarayıcıda koştu ve Timefold için benzer bir parametre taraması yapılmadı.
 
-Tekrarlamak için (koşu başına saniye, tohum sayısı):
+Java yöntemlerini tekrarlamak için (koşu başına saniye, tohum sayısı):
 
 ```
 mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.mainClass=com.aytugakin.ttexecuter.engine.comparison.Comparison "-Dexec.args=20 5"
@@ -91,17 +82,18 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 
 1. [x] Domain modeli, kısıtlar, testler, örnek veri
 2. [x] Genetik algoritma ile karşılaştırma
-3. [x] API ve kalıcılık
-4. [x] Arayüz
-5. [x] Excel ile veri alma ve aktarma
+3. [x] Arayüz
+4. [x] Excel ile veri alma ve aktarma
+5. [x] Sunucusuz, tarayıcıda çalışan sürüm
 6. [ ] "Neden çözüm yok?" açıklaması
 7. [ ] Doğal dille kural girme
 
 ## Bilinen sınırlar
 
 - Öğretmen ve şube atamaları girdi olarak verilir, çözücü bunları seçmez.
+- Planlar tarayıcılar arasında eşitlenmez. Veriler Excel ile taşınabilir; tercih ağırlıkları, sabitlemeler ve oluşan program taşınmaz.
 - Haftalar aynıdır; tek/çift hafta ayrımı yoktur.
 
 ## Lisans
 
-[Apache 2.0](LICENSE). Çözücü olarak [Timefold](https://github.com/TimefoldAI/timefold-solver)'un açık kaynak sürümü kullanılır.
+[Apache 2.0](LICENSE). Karşılaştırma için [Timefold](https://github.com/TimefoldAI/timefold-solver)'un açık kaynak sürümü kullanılır.

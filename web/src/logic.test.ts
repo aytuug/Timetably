@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Lesson, PlanInput, Timetable } from './api'
+import type { Lesson, PlanInput, Timetable } from './types'
 import { brokenRules, EMPTY_PLAN, mergeImported, missing, parseMeetings, roomFor, sideBySide, withoutLeftovers } from './logic'
 
 const lesson = (id: string, period: number, duration = 1, more: Partial<Lesson> = {}): Lesson => ({
@@ -22,9 +22,9 @@ const input: PlanInput = {
     id, name: id, teacherId: `T${i + 1}`, meetings: [2], roomType: 'CLASSROOM' as const, preferredRoomId: null, groupIds: [],
   })),
 }
-const timetable = (...lessons: Lesson[]): Timetable => ({ valid: true, costs: [], violations: [], groups: [], lessons })
+const timetable = (...lessons: Lesson[]): Timetable => ({ valid: true, costs: [], violations: [], groups: [], lessons, missing: 0 })
 
-test('hints follow the same rules as the server', () => {
+test('hints name the rules a move would break', () => {
   const a = lesson('A', 0, 2)
   const b = lesson('B', 5, 2)
   const at = (day: 'MONDAY' | 'TUESDAY', period: number) => brokenRules(input, timetable(a, b), a, day, period, 'R1')

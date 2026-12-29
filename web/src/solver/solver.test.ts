@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Lesson, PlanInput } from '../api'
+import type { Lesson, PlanInput } from '../types'
 import { ALL_DAYS } from '../labels'
 import highSchool from '../samples/high-school.json'
 import university from '../samples/university.json'
@@ -50,9 +50,9 @@ describe.each(Object.keys(samples) as Sample[])('%s', name => {
 test('finds a valid university timetable, reporting only improvements', { timeout: 20_000 }, () => {
   const input = samples.university
   const costs: number[] = []
-  const lessons = solve(input, lessonsOf(input), {
+  const { lessons } = solve(input, lessonsOf(input), {
     milliseconds: 5000,
-    onImprovement: better => costs.push(totalCost(input, better)),
+    onImprovement: better => costs.push(totalCost(input, better.lessons)),
   })
   expect(evaluate(input, lessonsOf(input), lessons)).toMatchObject({ valid: true, violations: [] })
   expect(costs.length).toBeGreaterThan(2)
@@ -60,16 +60,32 @@ test('finds a valid university timetable, reporting only improvements', { timeou
   expect(costs.at(-1)).toBeGreaterThanOrEqual(totalCost(input, lessons))
 })
 
-test('continuing never makes a timetable worse, and pins stay even against the rules', () => {
-  const problem = lessonsOf(samples.university)
-  const first = solve(samples.university, problem, { milliseconds: 300 })
-  const second = solve(samples.university, problem, { milliseconds: 300, current: first, seed: 1 })
-  expect(totalCost(samples.university, second)).toBeLessThanOrEqual(totalCost(samples.university, first))
+test('repairs a timetable by moving few lessons, and pins stay even against the rules', { timeout: 20_000 }, () => {
+  const input = samples.university
+  const problem = lessonsOf(input)
+  const { lessons: before } = solve(input, problem, { milliseconds: 3000 })
+  // Put a lesson on top of another one of the same students; something has to give way.
+  const [a] = before
+  const b = before.find(l => l.id !== a.id && l.duration === a.duration && l.day !== a.day && l.groupIds.some(g => a.groupIds.includes(g))
+    && !input.teachers.find(t => t.id === input.sections[0].teacherId)!.unavailable.some(s => s.day === l.day))!
+  const pinned = { ...input, pins: [{ lessonId: a.id, day: b.day, period: b.period, roomId: a.roomId }] }
+  const { lessons: after } = solve(pinned, problem, { milliseconds: 4000, current: before })
+  expect(after[0]).toMatchObject({ day: b.day, period: b.period, pinned: true })
+  expect(evaluate(pinned, problem, after).valid).toBe(true)
+  const moved = after.filter((l, i) => l.day !== before[i].day || l.period !== before[i].period)
+  expect(moved.length).toBeLessThan(25) // of 126
 
-  const pin = { lessonId: problem.lessons[0].id, day: 'MONDAY' as const, period: 3, roomId: 'LAB1' } // across lunch
-  const pinned = { ...samples.university, pins: [pin] }
-  const [lesson] = solve(pinned, problem, { milliseconds: 100, current: first })
-  expect(lesson).toMatchObject({ day: 'MONDAY', period: 3, roomId: 'LAB1', pinned: true })
+  const lunch = { ...input, pins: [{ lessonId: a.id, day: 'MONDAY' as const, period: 3, roomId: 'LAB1' }] }
+  const { lessons: [stubborn] } = solve(lunch, problem, { milliseconds: 100, current: before })
+  expect(stubborn).toMatchObject({ day: 'MONDAY', period: 3, roomId: 'LAB1', pinned: true })
+})
+
+test('adds lessons that have no place yet', () => {
+  const input = samples.university
+  const problem = lessonsOf(input)
+  const { lessons } = solve(input, problem, { milliseconds: 1000 })
+  expect(evaluate(input, problem, lessons.slice(3))).toMatchObject({ missing: 3, valid: false })
+  expect(solve(input, problem, { milliseconds: 500, current: lessons.slice(3) }).lessons).toHaveLength(126)
 })
 
 test('students with the same sections become one group', () => {

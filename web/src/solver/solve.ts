@@ -1,4 +1,4 @@
-import type { Lesson, PlanInput } from '../api'
+import type { Lesson, PlanInput } from '../types'
 import { weightOf, DEFAULT_WEIGHTS } from './evaluate'
 import type { Problem } from './lessons'
 import { HARD, Placements } from './placements'
@@ -6,16 +6,21 @@ import { HARD, Placements } from './placements'
 export type Options = {
   milliseconds: number
   seed?: number
-  /** Continue from this timetable instead of starting from nothing. */
+  /** Repair this timetable, changing as little as possible. Lessons missing from it are added. */
   current?: Lesson[]
-  /** How freely to rearrange `current`: from 0, hardly at all, to 1, as if starting from nothing. */
-  freedom?: number
   /** Called a few times a second at most, with the best timetable so far. */
-  onImprovement?: (lessons: Lesson[]) => void
+  onImprovement?: (result: Result) => void
 }
+
+/** Costs of the same problem can be compared: lower is better, and the hard rules come first. */
+export type Result = { lessons: Lesson[]; cost: number }
 
 const REPORT_INTERVAL = 300
 const FINAL_TEMPERATURE = 2
+/** Moving a lesson of a published timetable has to be worth this much. */
+const CHANGE_COST = 15
+/** Repairs start cooler, or the old timetable would be forgotten before the search settles. */
+const REPAIR_FREEDOM = 0.2
 
 /**
  * Simulated annealing: tries random small changes, always keeps those that help, and those that do harm with a
@@ -23,10 +28,10 @@ const FINAL_TEMPERATURE = 2
  *
  * Uses all the time it is given unless it finds a perfect timetable. The result may still break rules: check it.
  */
-export function solve(input: PlanInput, problem: Problem, options: Options): Lesson[] {
-  const placements = new Placements(input, problem, options.current)
+export function solve(input: PlanInput, problem: Problem, options: Options): Result {
+  const placements = new Placements(input, problem, options.current, CHANGE_COST)
   const random = randomNumbers(options.seed ?? 0)
-  const genes = options.current ? placements.genesOf(options.current) : placements.randomGenes(random)
+  const genes = placements.genesOf(options.current ?? [], placements.randomGenes(random))
   let cost = placements.cost(genes)
   let best = cost
   const bestGenes = genes.slice()
@@ -34,7 +39,7 @@ export function solve(input: PlanInput, problem: Problem, options: Options): Les
   // While searching, a hard breach costs only about twice the worst soft one. If it cost infinitely more, the search
   // could never pass through a slightly invalid timetable on the way to a better one.
   const hard = searchCostOfHard(input, problem)
-  const firstTemperature = Math.max(FINAL_TEMPERATURE, (hard / 2) * (options.current ? (options.freedom ?? 1) : 1))
+  const firstTemperature = Math.max(FINAL_TEMPERATURE, (hard / 2) * (options.current ? REPAIR_FREEDOM : 1))
   let temperature = firstTemperature
   const acceptable = (change: number) => {
     if (change <= 0) return true
@@ -53,7 +58,7 @@ export function solve(input: PlanInput, problem: Problem, options: Options): Les
       if (progress >= 1) break
       temperature = firstTemperature * (FINAL_TEMPERATURE / firstTemperature) ** progress
       if (news && now - reported >= REPORT_INTERVAL) {
-        options.onImprovement?.(placements.lessonsFrom(bestGenes))
+        options.onImprovement?.({ lessons: placements.lessonsFrom(bestGenes), cost: best })
         reported = now
         news = false
       }
@@ -65,7 +70,7 @@ export function solve(input: PlanInput, problem: Problem, options: Options): Les
       news = true
     }
   }
-  return placements.lessonsFrom(bestGenes)
+  return { lessons: placements.lessonsFrom(bestGenes), cost: best }
 }
 
 function searchCostOfHard(input: PlanInput, problem: Problem): number {

@@ -1,4 +1,4 @@
-import type { Lesson, PlanInput, Slot } from '../api'
+import type { Lesson, PlanInput, Slot } from '../types'
 import { fitsDay, weightOf } from './evaluate'
 import type { Problem } from './lessons'
 
@@ -55,6 +55,8 @@ export class Placements {
     private readonly input: PlanInput,
     private readonly problem: Problem,
     current: Lesson[] = [],
+    /** What it costs to give a lesson another time, or another room, than it has in `current`. */
+    changeCost = 0,
   ) {
     const { lessons, groups } = problem
     const { grid } = input
@@ -95,7 +97,8 @@ export class Placements {
 
       // A lesson may stay where someone put it by hand, even against the rules; a pinned one has no other choice.
       const pin = pins.get(lesson.id)
-      const place = pin ?? places.get(lesson.id)
+      const old = places.get(lesson.id)
+      const place = pin ?? old
       if (pin) starts = rooms = []
       if (place) {
         if (!starts.some(s => s.day === place.day && s.period === place.period)) {
@@ -111,7 +114,8 @@ export class Placements {
         mask.push(((1 << lesson.duration) - 1) << slot.period)
         startCost.push(
           awayDuring(slot) * cost('Teacher unavailable') +
-            (fitsDay(input, slot.period, lesson.duration) ? 0 : cost('Block fits day')),
+            (fitsDay(input, slot.period, lesson.duration) ? 0 : cost('Block fits day')) +
+            (old && (old.day !== slot.day || old.period !== slot.period) ? changeCost : 0),
         )
       }
       for (const r of rooms) {
@@ -120,7 +124,8 @@ export class Placements {
         roomCost.push(
           (lesson.studentCount > r.capacity ? cost('Room capacity') : 0) +
             (r.type !== section.roomType ? cost('Room type') : 0) +
-            (section.preferredRoomId && section.preferredRoomId !== r.id ? cost('Preferred room') : 0),
+            (section.preferredRoomId && section.preferredRoomId !== r.id ? cost('Preferred room') : 0) +
+            (old && old.roomId !== r.id ? changeCost : 0),
         )
       }
       this.firstStart[i + 1] = day.length
@@ -182,11 +187,12 @@ export class Placements {
     return this.startBySlot[i * this.slots + this.day[start] * this.periods + this.startSlot[start].period]
   }
 
-  genesOf(lessons: Lesson[]): Int32Array {
-    const genes = new Int32Array(2 * this.count)
+  /** The genes of a timetable. Lessons it does not contain keep the genes they have in `genes`. */
+  genesOf(lessons: Lesson[], genes = this.randomGenes(() => 0)): Int32Array {
     const byId = new Map(lessons.map(l => [l.id, l]))
     this.problem.lessons.forEach(({ id }, i) => {
-      const lesson = byId.get(id)!
+      const lesson = byId.get(id)
+      if (!lesson) return
       const slot = this.input.grid.days.indexOf(lesson.day) * this.periods + lesson.period
       // A pin made after the timetable outranks it, so an unknown place falls back to the only one there is.
       const start = this.startBySlot[i * this.slots + slot]

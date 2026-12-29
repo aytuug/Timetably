@@ -1,11 +1,12 @@
-import type { Day, Grid, Lesson, PlanInput, Room, Section, Timetable } from './api'
+import { fitsDay } from './solver/evaluate'
+import type { Day, Grid, Lesson, PlanInput, Room, Section, Timetable } from './types'
 
 export const newId = () => crypto.randomUUID().slice(0, 8)
 
 const overlaps = (a: Lesson, day: Day, period: number, duration: number) =>
   a.day === day && a.period < period + duration && period < a.period + a.duration
 
-/** Hard rules that putting the lesson there would break. The server has the last word; this is for hints. */
+/** Hard rules that putting the lesson there would break, for hints before it is actually moved. */
 export function brokenRules(
   input: PlanInput,
   timetable: Timetable,
@@ -15,9 +16,8 @@ export function brokenRules(
   roomId: string,
 ): string[] {
   const broken: string[] = []
-  const { grid } = input
   const end = period + lesson.duration
-  if (end > grid.periods.length || grid.breakAfter.some(p => p >= period && p < end - 1)) broken.push('Block fits day')
+  if (!fitsDay(input, period, lesson.duration)) broken.push('Block fits day')
 
   const sections = new Map(input.sections.map(s => [s.id, s]))
   const section = sections.get(lesson.sectionId)
@@ -74,7 +74,7 @@ export function sideBySide(lessons: Lesson[]): Placed[] {
   return result
 }
 
-/** Drops leftovers of things deleted in the editor, which the server would refuse. */
+/** Drops leftovers of things deleted in the editor, which nothing could be done with. */
 export function withoutLeftovers(input: PlanInput): PlanInput {
   const sectionIds = new Set(input.sections.map(s => s.id))
   const roomIds = new Set(input.rooms.map(r => r.id))

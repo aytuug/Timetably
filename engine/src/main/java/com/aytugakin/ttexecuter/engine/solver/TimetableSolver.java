@@ -4,7 +4,6 @@ import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
 import ai.timefold.solver.core.api.score.HardSoftScore;
 import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.SolverFactory;
-import ai.timefold.solver.core.api.solver.SolverManager;
 import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
 import ai.timefold.solver.core.config.heuristic.selector.move.composite.UnionMoveSelectorConfig;
 import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
@@ -12,7 +11,6 @@ import ai.timefold.solver.core.config.heuristic.selector.move.generic.RuinRecrea
 import ai.timefold.solver.core.config.heuristic.selector.move.generic.SwapMoveSelectorConfig;
 import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
 import ai.timefold.solver.core.config.solver.SolverConfig;
-import ai.timefold.solver.core.config.solver.SolverManagerConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import com.aytugakin.ttexecuter.engine.domain.Lesson;
 import com.aytugakin.ttexecuter.engine.domain.Timetable;
@@ -40,12 +38,6 @@ public final class TimetableSolver {
     /** Stops at the first valid timetable, or at the time limit. */
     public static Timetable solveUntilFeasible(Timetable problem, Duration limit) {
         return solve(problem, new TerminationConfig().withSpentLimit(limit).withBestScoreFeasible(true), 0);
-    }
-
-    /** Solves in the background, several timetables at a time. Every job must be given its own time limit. */
-    public static SolverManager<Timetable> manager(int parallelSolvers) {
-        return withOurClassLoader(() -> SolverManager.create(config(),
-                new SolverManagerConfig().withParallelSolverCount(String.valueOf(parallelSolvers))));
     }
 
     /** Recalculates the score of a timetable that was built or edited by hand. */

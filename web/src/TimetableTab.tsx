@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import type { Day, Lesson, Pin, PlanInput, Timetable } from './api'
+import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
 import { DAYS, RULES } from './labels'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
 
@@ -144,8 +144,10 @@ export function TimetableTab({ input, timetable, locked, onMove }: Props) {
         )}
         <section className="quality" aria-label="Programın durumu">
           <h2 className={timetable.valid ? 'ok' : 'warning'}>
-            {timetable.valid ? 'Bütün zorunlu kurallara uyuyor' : 'Zorunlu kural ihlali var'}
+            {timetable.valid ? 'Bütün zorunlu kurallara uyuyor'
+              : timetable.missing ? `${timetable.missing} dersin yeri henüz belli değil` : 'Zorunlu kural ihlali var'}
           </h2>
+          {timetable.missing > 0 && <p className="hint">“Az değiştirerek iyileştir” onları yerleştirir.</p>}
           <ul className="violations">
             {timetable.violations.slice(0, 20).map((v, i) => (
               <li key={i}>

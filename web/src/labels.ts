@@ -1,4 +1,6 @@
-import { ApiError, type Day, type PlanInput, type RoomType, type Summary } from './api'
+import { ImpossibleLessonError } from './solver/placements'
+import { ChangedElsewhereError } from './store'
+import type { Day, PlanInput, RoomType } from './types'
 
 export const DAYS: Record<Day, string> = {
   MONDAY: 'Pazartesi',
@@ -37,44 +39,19 @@ export const RULES: Record<string, string> = {
 /** The rest are what makes a timetable possible at all, so they are not up for choice. */
 export const ADJUSTABLE_RULES = ['Student gaps', 'Teacher gaps', 'Same section same day', 'Preferred room']
 
-export const STATUS: Record<Summary['status'], string> = {
-  DRAFT: 'Taslak',
-  SOLVING: 'Çözülüyor',
-  SOLVED: 'Hazır',
-  FAILED: 'Yarıda kaldı',
-}
-
-export function statusText(summary: Summary): string {
-  return summary.status === 'SOLVED' && summary.score && summary.score.hard < 0
-    ? 'Kural ihlali var'
-    : STATUS[summary.status]
-}
-
 export function errorText(error: unknown, input?: PlanInput): string {
-  if (!(error instanceof ApiError)) return 'Beklenmeyen bir hata oluştu.'
-  const section = input?.sections.find(s => s.id === error.sectionId)
-  switch (error.code) {
-    case 'OFFLINE':
-      return 'Sunucuya ulaşılamıyor. Uygulamanın çalıştığından emin olup tekrar dene.'
-    case 'NO_LESSONS':
-      return 'Henüz ders yok. Önce Veriler sekmesinden ders ekle.'
-    case 'NO_TIME':
-      return `“${section?.name}” hiçbir saate sığmıyor: öğretmeninin müsait olduğu saatlerde yeterince uzun boşluk yok.`
-    case 'NO_ROOM':
-      return `“${section?.name}” için uygun mekân yok: doğru türde ve yeterli kapasitede bir mekân ekle.`
-    case 'SOLVING':
-      return 'Program şu anda çözülüyor. Önce durdur.'
-    case 'CHANGED':
-      return 'Plan bu sırada başka bir yerde değişti. Güncel hâli yüklendi, tekrar dene.'
-    case 'NOT_FOUND':
-      return 'Bu plan bulunamadı; silinmiş olabilir.'
-    case 'TOO_LARGE':
-      return 'Dosya 5 MB sınırını aşıyor.'
-    case 'WORKBOOK':
-      return 'Excel dosyası alınamadı. Şunları düzeltip yeniden yükle:'
-    case 'INVALID':
-      return 'Veriler kaydedilemedi: ' + error.problems.slice(0, 5).join('; ')
-    default:
-      return 'Bir hata oluştu: ' + error.message
+  if (error instanceof ImpossibleLessonError) {
+    const name = input?.sections.find(s => s.id === error.sectionId)?.name
+    return error.code === 'NO_TIME'
+      ? `“${name}” hiçbir saate sığmıyor: öğretmeninin müsait olduğu saatlerde yeterince uzun boşluk yok.`
+      : `“${name}” için uygun mekân yok: doğru türde ve yeterli kapasitede bir mekân ekle.`
   }
+  if (error instanceof ChangedElsewhereError) {
+    return 'Bu plan başka bir sekmede değiştirildi ya da silindi. Son değişikliğin kaydedilmedi; güncel hâli gösteriliyor.'
+  }
+  if (error instanceof DOMException) {
+    return 'Tarayıcı planı kaydedemedi. Gizli pencerede olabilirsin ya da diskte yer kalmamış olabilir.'
+  }
+  console.error(error)
+  return 'Beklenmeyen bir hata oluştu. Sayfayı yenileyip tekrar dene.'
 }

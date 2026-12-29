@@ -1,4 +1,4 @@
-import type { Day, Lesson, PlanInput, Timetable, Violation, Weight } from '../api'
+import type { Day, Lesson, PlanInput, Timetable, Violation, Weight } from '../types'
 import type { Problem } from './lessons'
 
 /** What one breach of each rule costs unless the plan says otherwise. */
@@ -75,7 +75,8 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
       return { rule, hard: times * weight.hard, soft: times * weight.soft }
     })
     .filter(cost => cost.hard > 0 || cost.soft > 0)
-  return { valid: costs.every(c => c.hard === 0), costs, violations, groups: problem.groups, lessons }
+  const missing = problem.lessons.length - lessons.length
+  return { valid: !missing && costs.every(c => c.hard === 0), costs, violations, groups: problem.groups, lessons, missing }
 }
 
 /** Free periods between the first and last lesson of each day. */

@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { api, type Grid, type PlanInput, type RoomType, type Section, type Slot, type Weight } from './api'
+import { useState, type ReactNode } from 'react'
+import { DEFAULT_WEIGHTS, weightOf } from './solver/evaluate'
+import type { Grid, PlanInput, RoomType, Section, Slot, Weight } from './types'
+import { download } from './download'
 import { ImportButton } from './ImportButton'
 import { ADJUSTABLE_RULES, ALL_DAYS, DAYS, ROOM_TYPES, RULES } from './labels'
 import { mergeImported, newId, parseMeetings, time } from './logic'
@@ -8,7 +10,7 @@ type Props = { input: PlanInput; onChange: (input: PlanInput) => void }
 
 const TABS = { general: 'Genel', teachers: 'Öğretmenler', rooms: 'Mekânlar', groups: 'Gruplar', sections: 'Dersler', rules: 'Kurallar' }
 
-export function DataTab({ planId, input, onChange, disabled }: Props & { planId: string; disabled: boolean }) {
+export function DataTab({ saved, input, onChange, disabled }: Props & { saved: PlanInput; disabled: boolean }) {
   const [tab, setTab] = useState<keyof typeof TABS>('general')
   const [imports, setImports] = useState(0)
   const Editor = { general: General, teachers: Teachers, rooms: Rooms, groups: Groups, sections: Sections, rules: Rules }[tab]
@@ -24,7 +26,9 @@ export function DataTab({ planId, input, onChange, disabled }: Props & { planId:
         ))}
       </nav>
       <div className="actions">
-        <a className="button" href={api.dataUrl(planId)} download>Kayıtlı verileri Excel'e al</a>
+        <button onClick={async () => download(`${saved.name} - Veriler`, (await import('./excel/data')).dataWorkbook(saved))}>
+          Kayıtlı verileri Excel'e al
+        </button>
         <ImportButton label="Excel'den yükle" disabled={disabled} onRead={read => {
           onChange(mergeImported(read, input))
           setImports(imports + 1)
@@ -330,11 +334,6 @@ function Sections({ input, onChange }: Props) {
 }
 
 function Rules({ input, onChange }: Props) {
-  const [defaults, setDefaults] = useState<Record<string, Weight>>()
-  useEffect(() => {
-    api.rules().then(setDefaults, () => setDefaults({}))
-  }, [])
-  if (!defaults) return null
   const set = (rule: string, weight: Weight) => onChange({ ...input, weights: { ...input.weights, [rule]: weight } })
   return (
     <>
@@ -346,8 +345,8 @@ function Rules({ input, onChange }: Props) {
         <thead><tr><th>Durum</th><th>Önemi</th><th>Ceza puanı</th></tr></thead>
         <tbody>
           {ADJUSTABLE_RULES.map(rule => {
-            const weight = input.weights[rule] ?? defaults[rule] ?? { hard: 0, soft: 1 }
-            const usual = defaults[rule]?.soft || 1
+            const weight = weightOf(input, rule)
+            const usual = DEFAULT_WEIGHTS[rule].soft
             return (
               <tr key={rule}>
                 <th scope="row">{RULES[rule]}</th>
