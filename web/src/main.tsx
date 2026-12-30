@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HowItWorks } from './About'
-import { Guide } from './Guide'
+import { Guide } from './guide/Guide'
 import { language } from './language'
 import { PlanList } from './PlanList'
 import { PlanPage } from './PlanPage'
