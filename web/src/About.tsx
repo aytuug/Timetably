@@ -21,7 +21,6 @@ export function Highlights() {
 export function Footer() {
   return (
     <footer className="author">
-      <span>Aytuğ Akın</span>
       <External href={AUTHOR}>GitHub</External>
       <External href={SOURCE}>Açık kaynak</External>
       <a href="#/nasil-calisiyor">Nasıl çalışıyor?</a>
