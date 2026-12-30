@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Footer, GUIDE, Highlights } from './About'
+import { Footer, Highlights } from './About'
 import { readBackup, writeBackup, type Restored } from './backup'
 import { download } from './files'
+import { GuideCard } from './guide/GuideCard'
 import { ImportButton, readExcel } from './ImportButton'
 import { language, t } from './language'
 import { errorText } from './labels'
@@ -63,6 +64,7 @@ export function PlanList() {
         </p>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
+      {(plans || error) && <GuideCard slim={Boolean(plans?.length)} />}
       <section>
         <h2>{t('Başla', 'Start')}</h2>
         <div className="actions">
@@ -81,7 +83,6 @@ export function PlanList() {
           <button className="link" disabled={busy}
             onClick={() => open(sample(import('./samples/university.json')))}>{t('örnek üniversite', 'sample university')}</button>
         </p>
-        <p><a href={GUIDE}>{t('Rehber: adım adım nasıl kullanılır?', 'Guide: how to use it, step by step')}</a></p>
       </section>
       {plans && plans.length > 0 && (
         <section>

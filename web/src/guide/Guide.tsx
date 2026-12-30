@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Footer } from '../About'
 import { t } from '../language'
 import './guide.css'
+import { still, usePlay } from './play'
 import { SCENES } from './scenes'
 
 const B = ({ children }: { children: ReactNode }) => <strong>{children}</strong>
@@ -92,9 +93,6 @@ const QUESTIONS: [string, string][] = [
   [t('Ücretli mi?', 'Does it cost anything?'), t('Hayır. Ücretsiz ve açık kaynaktır.', 'No. It is free and open source.')],
 ]
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-/** The pointer gets there first, then something happens. */
-const ARRIVE = 1100
 const STEP = 5000
 
 export function Guide() {
@@ -138,30 +136,7 @@ export function Guide() {
 
 /** Plays through its steps while it is on the screen, until someone picks a step or pauses it. */
 function Part({ chapter: { id, title, lead, steps, tip }, number }: { chapter: Chapter; number: number }) {
-  const [step, setStep] = useState(0)
-  const [done, setDone] = useState(still)
-  const [playing, setPlaying] = useState(() => !still())
-  const [visible, setVisible] = useState(false)
-  const picture = useRef<HTMLDivElement>(null)
-  const show = (next: number) => {
-    setStep(next)
-    setDone(still())
-  }
-  useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.5 })
-    watch.observe(picture.current!)
-    return () => watch.disconnect()
-  }, [])
-  useEffect(() => {
-    if (!visible || done) return
-    const timer = setTimeout(() => setDone(true), ARRIVE)
-    return () => clearTimeout(timer)
-  }, [visible, done, step])
-  useEffect(() => {
-    if (!visible || !playing) return
-    const timer = setTimeout(() => show((step + 1) % steps.length), STEP)
-    return () => clearTimeout(timer)
-  }, [visible, playing, step, steps.length])
+  const { step, done, playing, setPlaying, visible, picture, show } = usePlay(steps.length, STEP)
   const pick = (i: number) => {
     setPlaying(false)
     show(i)

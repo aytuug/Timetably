@@ -35,6 +35,22 @@
 .ready { text-align: center; padding: 1.5rem 0; }
 .cta { display: inline-block; padding: 0.75rem 1.6rem; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
 
+.list .guide-card { position: relative; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 1.5rem; align-items: center; padding: 1.4rem 1.5rem; border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line)); border-radius: 14px; background: color-mix(in oklab, var(--accent) 13%, var(--paper)); transition: border-color 0.2s, box-shadow 0.2s; }
+.guide-card:hover { border-color: var(--accent); box-shadow: 0 8px 24px -14px rgb(0 0 0 / 0.45); }
+.guide-card h2 { font-size: 1.5rem; line-height: 1.2; text-wrap: balance; }
+.guide-card p { margin: 0.4rem 0 1.1rem; }
+/* The whole card is the link. */
+.guide-card .cta::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.guide-card .cta span { display: inline-block; transition: translate 0.2s; }
+.guide-card:hover .cta span { translate: 0.3em 0; }
+.guide-card .picture { position: relative; grid-area: auto; }
+.guide-card .play { position: absolute; z-index: 10; right: 0.4rem; bottom: 0.4rem; margin: 0; }
+.list .guide-card.slim { grid-template-columns: minmax(0, 1fr); padding: 0.9rem 1.2rem; }
+.guide-card.slim > div { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; align-items: center; }
+.guide-card.slim h2 { font-size: 1.05rem; }
+.guide-card.slim p { margin: 0; color: var(--muted); }
+.guide-card.slim .cta { grid-area: 1 / 2 / 3 / 3; padding: 0.5rem 1rem; }
+
 /* The pictures. Everything in them is placed in percent and sized by their width. */
 .screen { container-type: inline-size; display: grid; grid-template-rows: auto 1fr; aspect-ratio: 5 / 4; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.35); user-select: none; }
 .screen-bar { display: flex; align-items: center; gap: 0.3em; padding: 0.55em 0.9em; background: var(--sheet); border-bottom: 1px solid var(--line); }
@@ -124,8 +140,9 @@
 @media (max-width: 52rem) {
   .guide { padding: 1.25rem 1rem 2rem; gap: 1rem; }
   .part, .part.turned { grid-template: 'head' 'picture' 'steps' / minmax(0, 1fr); gap: 0.9rem; padding: 1.5rem 0; }
+  .list .guide-card:not(.slim) { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; gap: 1rem; }
   .contents { margin-inline: -1rem; padding-inline: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .guide *, .guide *::before { transition: none !important; animation: none !important; }
+  :is(.guide, .guide-card) :is(*, *::before) { transition: none !important; animation: none !important; }
 }
