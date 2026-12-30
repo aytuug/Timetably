@@ -1,10 +1,14 @@
 import { FileError } from '../files'
-import { ALL_DAYS, DAYS, ROOM_TYPES } from '../labels'
+import { language, t, type Language } from '../language'
+import { ALL_DAYS, DAY_NAMES, DAYS, ROOM_TYPE_NAMES, ROOM_TYPES } from '../labels'
 import { EMPTY_PLAN, time, unavailableText } from '../logic'
 import type { Day, Group, Limits, Period, PlanInput, Room, RoomType, Section, Slot, Teacher } from '../types'
 import { readWorkbook, writeWorkbook, type Cell, type ReadCell, type ReadSheet, type Sheet } from './workbook'
 
-/** Filling in a plan's data with Excel: the workbook people edit, and reading it back. */
+/**
+ * Filling in a plan's data with Excel: the workbook people edit, and reading it back. Sheets and columns are known
+ * here by their Turkish names; files are written in the language of the site and read in either.
+ */
 
 const COLUMNS = {
   Saatler: ['Başlangıç', 'Bitiş', 'Sonrasında uzun ara'],
@@ -20,7 +24,20 @@ const TEACHER_LIMIT = 'Öğretmen günde en çok (saat)'
 const GROUP_LIMIT = 'Öğrenci günde en çok (saat)'
 type TableName = keyof typeof COLUMNS
 
-const HELP = [
+const ENGLISH: Record<string, string> = {
+  Genel: 'General', Saatler: 'Periods', Öğretmenler: 'Teachers', Mekânlar: 'Rooms', Gruplar: 'Groups', Dersler: 'Lessons',
+  'Öğrenci kayıtları': 'Enrollments',
+  'Plan adı': 'Plan name', 'Ders günleri': 'School days', [TEACHER_LIMIT]: 'Most hours a day for a teacher', [GROUP_LIMIT]: 'Most hours a day for students',
+  Başlangıç: 'Start', Bitiş: 'End', 'Sonrasında uzun ara': 'Long break after', Evet: 'Yes', Hayır: 'No',
+  Ad: 'Name', 'Gelemediği saatler': 'Unavailable hours', 'Günde en çok saat': 'Most hours a day', 'Boş gün sayısı': 'Free days',
+  Tür: 'Type', Kapasite: 'Capacity', 'Öğrenci sayısı': 'Students',
+  Öğretmen: 'Teacher', 'Haftalık saatler': 'Weekly hours', 'Mekân türü': 'Room type', 'Tercih edilen mekân': 'Preferred room',
+  'Olamayacağı saatler': 'Hours not possible', 'Öğrenci no': 'Student no.', Ders: 'Lesson',
+}
+const wordIn = (lang: Language, turkish: string) => (lang === 'en' ? ENGLISH[turkish] : turkish)
+const word = (turkish: string) => wordIn(language, turkish)
+
+const HELP = t([
   'Nasıl doldurulur?',
   'Örnek satırları silip kendi verilerini yaz. Sayfa ve sütun adlarını değiştirme.',
   '',
@@ -39,24 +56,43 @@ const HELP = [
   '     bir satırdır. Bunu doldurursan Gruplar sayfasını ve sütununu boş bırak.',
   '',
   'Kuralların önemi, sabitlenen dersler ve oluşturulan program bu dosyada yer almaz; onlar için sitedeki “Yedek indir”.',
-]
+], [
+  'How to fill this in',
+  'Replace the example rows with your own data. Do not change the names of sheets and columns.',
+  '',
+  'General: The name of the plan and the school days, separated by commas.',
+  '     You can also enter the most hours of lessons a day; leave it empty if there is no limit.',
+  'Periods: One row for each period. Write Yes in the row before a long break such as lunch.',
+  'Teachers: Give unavailable hours as a day and the numbers of the periods. Example: Monday 1-4; Friday 7; Tuesday',
+  '     (Not available on Monday for the first four periods, on Friday for the seventh, and on Tuesday all day.)',
+  '     Most hours a day and free days are optional. With 1 free day there is at least one day a week without lessons.',
+  'Rooms: Choose the type from the list.',
+  'Groups: Students who attend all lessons together. If a class is split for some lessons, enter each half separately.',
+  'Lessons: Weekly hours of 2+2+1 mean that the lesson takes place twice for two hours and once for one hour.',
+  '     Names of teachers, rooms and groups have to match those on their own sheets. Separate several groups with ;',
+  '     Hours not possible are optional and written like those of teachers.',
+  'Enrollments: Only for universities where students choose their courses one by one. Each course of each student',
+  '     is one row. If you fill this in, leave the Groups sheet and column empty.',
+  '',
+  'The importance of rules, pinned lessons and the timetable are not in this file; use “Download backup” on the site for those.',
+])
 
 /** A small filled-in example, which explains the format better than empty columns. */
 const EXAMPLE: PlanInput = {
   ...EMPTY_PLAN,
-  name: 'Örnek Okul',
+  name: t('Örnek Okul', 'Sample School'),
   rooms: [
-    { id: 'r1', name: '9-A Dersliği', capacity: 30, type: 'CLASSROOM' },
-    { id: 'r2', name: 'Spor Salonu', capacity: 60, type: 'SPORTS_HALL' },
+    { id: 'r1', name: t('9-A Dersliği', '9-A Classroom'), capacity: 30, type: 'CLASSROOM' },
+    { id: 'r2', name: t('Spor Salonu', 'Sports Hall'), capacity: 60, type: 'SPORTS_HALL' },
   ],
   teachers: [
-    { id: 't1', name: 'Ayşe Yılmaz', unavailable: [{ day: 'MONDAY', period: 0 }, { day: 'MONDAY', period: 1 }, { day: 'FRIDAY', period: 6 }] },
-    { id: 't2', name: 'Mehmet Demir', unavailable: [] },
+    { id: 't1', name: t('Ayşe Yılmaz', 'Alice Miller'), unavailable: [{ day: 'MONDAY', period: 0 }, { day: 'MONDAY', period: 1 }, { day: 'FRIDAY', period: 6 }] },
+    { id: 't2', name: t('Mehmet Demir', 'Mark Davis'), unavailable: [] },
   ],
-  groups: [{ id: 'g1', name: '9-A Kızlar', size: 14 }, { id: 'g2', name: '9-A Erkekler', size: 15 }],
+  groups: [{ id: 'g1', name: t('9-A Kızlar', '9-A Girls'), size: 14 }, { id: 'g2', name: t('9-A Erkekler', '9-A Boys'), size: 15 }],
   sections: [
-    { id: 's1', name: '9-A Matematik', teacherId: 't1', meetings: [2, 2, 1], roomType: 'CLASSROOM', preferredRoomId: 'r1', groupIds: ['g1', 'g2'] },
-    { id: 's2', name: '9-A Beden Eğitimi', teacherId: 't2', meetings: [2], roomType: 'SPORTS_HALL', preferredRoomId: null, groupIds: ['g1', 'g2'] },
+    { id: 's1', name: t('9-A Matematik', '9-A Maths'), teacherId: 't1', meetings: [2, 2, 1], roomType: 'CLASSROOM', preferredRoomId: 'r1', groupIds: ['g1', 'g2'] },
+    { id: 's2', name: t('9-A Beden Eğitimi', '9-A PE'), teacherId: 't2', meetings: [2], roomType: 'SPORTS_HALL', preferredRoomId: null, groupIds: ['g1', 'g2'] },
   ],
 }
 
@@ -69,32 +105,32 @@ export function dataWorkbook(input: PlanInput) {
   }
   const [teacher, room, group, section] = [input.teachers, input.rooms, input.groups, input.sections].map(nameIn)
   const table = (name: TableName, widths: number[], rows: (string | number)[][], choices?: Sheet['choices']): Sheet => ({
-    name,
+    name: word(name),
     widths,
     choices,
     textColumns: true,
     headerRow: 0,
     rows: [
-      COLUMNS[name].map((value): Cell => ({ value, style: 'header' })),
+      COLUMNS[name].map((column): Cell => ({ value: word(column), style: 'header' })),
       ...rows.map(row => row.map((value): Cell => ({ value, style: typeof value === 'number' ? 'plain' : 'text' }))),
     ],
   })
   const types = Object.values(ROOM_TYPES)
   return writeWorkbook([
-    { name: 'Açıklama', widths: [110], rows: HELP.map((value, i) => [{ value, style: i ? 'plain' : 'title' }]) },
+    { name: t('Açıklama', 'Help'), widths: [110], rows: HELP.map((value, i) => [{ value, style: i ? 'plain' : 'title' }]) },
     {
-      name: 'Genel',
+      name: word('Genel'),
       widths: [30, 60],
       rows: [
-        [{ value: 'Plan adı', style: 'header' }, { value: input.name, style: 'text' }],
-        [{ value: 'Ders günleri', style: 'header' }, { value: input.grid.days.map(d => DAYS[d]).join(', '), style: 'text' }],
-        [{ value: TEACHER_LIMIT, style: 'header' }, { value: input.limits?.teacherHours ?? '' }],
-        [{ value: GROUP_LIMIT, style: 'header' }, { value: input.limits?.groupHours ?? '' }],
+        [{ value: word('Plan adı'), style: 'header' }, { value: input.name, style: 'text' }],
+        [{ value: word('Ders günleri'), style: 'header' }, { value: input.grid.days.map(d => DAYS[d]).join(', '), style: 'text' }],
+        [{ value: word(TEACHER_LIMIT), style: 'header' }, { value: input.limits?.teacherHours ?? '' }],
+        [{ value: word(GROUP_LIMIT), style: 'header' }, { value: input.limits?.groupHours ?? '' }],
       ],
     },
     table('Saatler', [14, 14, 24],
-      input.grid.periods.map((p, i) => [time(p.start), time(p.end), input.grid.breakAfter.includes(i) ? 'Evet' : '']),
-      [{ column: 2, values: ['Evet'] }]),
+      input.grid.periods.map((p, i) => [time(p.start), time(p.end), input.grid.breakAfter.includes(i) ? word('Evet') : '']),
+      [{ column: 2, values: [word('Evet')] }]),
     table('Öğretmenler', [32, 60, 20, 16], input.teachers.map(t =>
       [t.name, unavailableText(input, t.unavailable), t.maxHours ?? '', t.freeDays ?? ''])),
     table('Mekânlar', [32, 26, 12], input.rooms.map(r => [r.name, ROOM_TYPES[r.type], r.capacity]), [{ column: 1, values: types }]),
@@ -102,14 +138,17 @@ export function dataWorkbook(input: PlanInput) {
     table('Dersler', [32, 28, 18, 26, 26, 50, 40],
       input.sections.map(s => [s.name, teacher(s.teacherId), s.meetings.join('+'), ROOM_TYPES[s.roomType],
         room(s.preferredRoomId), s.groupIds.map(group).join('; '), unavailableText(input, s.unavailable ?? [])]),
-      [{ column: 1, values: { sheet: 'Öğretmenler' } }, { column: 3, values: types }, { column: 4, values: { sheet: 'Mekânlar' } }]),
+      [{ column: 1, values: { sheet: word('Öğretmenler') } }, { column: 3, values: types }, { column: 4, values: { sheet: word('Mekânlar') } }]),
     table('Öğrenci kayıtları', [20, 32], input.enrollments.map(e => [e.studentId, section(e.sectionId)]),
-      [{ column: 1, values: { sheet: 'Dersler' } }]),
+      [{ column: 1, values: { sheet: word('Dersler') } }]),
   ])
 }
 
 /** People do not type names the same way twice: ignores case and extra spaces. */
-const key = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')
+const key = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(language)
+/** For our own words, which may be in either language: "SALI" and "TIMES" lose their capitals differently. */
+const same = (a: string, b: string) => plain(a) === plain(b)
+const plain = (text: string) => key(text.replace(/[Iıİ]/g, 'i'))
 
 /** Reads a workbook laid out like the template. Whatever has a name gets the name as its id. */
 export function readDataWorkbook(data: Uint8Array): PlanInput {
@@ -117,7 +156,7 @@ export function readDataWorkbook(data: Uint8Array): PlanInput {
   try {
     sheets = readWorkbook(data)
   } catch {
-    throw new FileError(['Dosya okunamadı. Şifresiz bir Excel dosyası (.xlsx) olduğundan emin ol.'])
+    throw new FileError([t('Dosya okunamadı. Şifresiz bir Excel dosyası (.xlsx) olduğundan emin ol.', 'The file could not be read. Make sure that it is an Excel file (.xlsx) without a password.')])
   }
   const reader = new Reader(sheets)
   const input = reader.read()
@@ -129,17 +168,30 @@ export function readDataWorkbook(data: Uint8Array): PlanInput {
 type Line = { where: string; has: (column: string) => boolean; value: (column: string) => ReadCell | undefined; text: (column: string) => string }
 
 const textOf = (value: ReadCell | undefined) =>
-  // The way it looks in a Turkish Excel, so that messages quote what people see.
-  (typeof value === 'number' ? String(value).replace('.', ',') : (value ?? '')).trim()
+  // The way it looks in Excel, so that messages quote what people see.
+  (typeof value === 'number' ? String(value).replace('.', t(',', '.')) : (value ?? '')).trim()
 
 class Reader {
   readonly problems: string[] = []
 
-  constructor(private readonly sheets: ReadSheet[]) {}
+  /** The language of the file, which need not be that of the site. */
+  private readonly language: Language
+
+  constructor(private readonly sheets: ReadSheet[]) {
+    const known = (lang: Language) => ['Genel', ...Object.keys(COLUMNS)].filter(name => sheets.some(s => same(s.name, wordIn(lang, name)))).length
+    const other = language === 'en' ? 'tr' : 'en'
+    this.language = known(other) > known(language) ? other : language
+  }
+
+  /** What the file calls it. */
+  private word(turkish: string) {
+    return wordIn(this.language, turkish)
+  }
+
 
   read(): PlanInput {
     const name = this.general('Plan adı')
-    if (name.length > 200) this.problems.push('Genel: Plan adı en çok 200 harf olabilir.')
+    if (name.length > 200) this.problems.push(t(`${this.word('Genel')}: ${this.word('Plan adı')} en çok 200 harf olabilir.`, `${this.word('Genel')}: ${this.word('Plan adı')} can have at most 200 characters.`))
     const days = this.days()
     const { periods, breakAfter } = this.periods()
 
@@ -199,11 +251,11 @@ class Reader {
       if (!studentId || !name) continue
       const ids = sectionIds.get(key(name)) ?? []
       if (ids.length === 1) enrollments.set(JSON.stringify([studentId, ids[0]]), { studentId, sectionId: ids[0] })
-      else if (ids.length) this.problem(line, `“${name}” adında birden çok ders var; Dersler sayfasında adlarını ayır.`)
-      else this.problem(line, `“${name}” Dersler sayfasında yok.`)
+      else if (ids.length) this.problem(line, t(`“${name}” adında birden çok ders var; ${this.word('Dersler')} sayfasında adlarını ayır.`, `There are several lessons called “${name}”; tell them apart on the sheet ${this.word('Dersler')}.`))
+      else this.problem(line, t(`“${name}” ${this.word('Dersler')} sayfasında yok.`, `“${name}” is not on the sheet ${this.word('Dersler')}.`))
     }
     if (enrollments.size && groups.length) {
-      this.problems.push('Hem Gruplar hem Öğrenci kayıtları dolu. Yalnızca birini kullan.')
+      this.problems.push(t(`Hem ${this.word('Gruplar')} hem ${this.word('Öğrenci kayıtları')} dolu. Yalnızca birini kullan.`, `Both ${this.word('Gruplar')} and ${this.word('Öğrenci kayıtları')} are filled in. Use only one of them.`))
     }
     return {
       name, grid: { days, periods, breakAfter }, rooms, teachers, groups, sections,
@@ -214,10 +266,10 @@ class Reader {
   private limits(): Limits {
     const limits: Limits = {}
     for (const [key_, label] of [['teacherHours', TEACHER_LIMIT], ['groupHours', GROUP_LIMIT]] as const) {
-      const row = [...(this.sheets.find(s => key(s.name) === key('Genel'))?.rows.values() ?? [])].find(r => key(textOf(r.get(0))) === key(label))
+      const row = [...(this.sheet('Genel', false)?.rows.values() ?? [])].find(r => same(textOf(r.get(0)), this.word(label)))
       if (!row) continue
       const text = textOf(row.get(1))
-      if (text && !between(text, 1, 24)) this.problems.push(`Genel: “${label}” 1 ile 24 arasında bir tam sayı olmalı ya da boş kalmalı.`)
+      if (text && !between(text, 1, 24)) this.problems.push(t(`${this.word('Genel')}: “${this.word(label)}” 1 ile 24 arasında bir tam sayı olmalı ya da boş kalmalı.`, `${this.word('Genel')}: “${this.word(label)}” has to be a whole number from 1 to 24, or empty.`))
       limits[key_] = text ? Number(text) : null
     }
     return limits
@@ -225,7 +277,7 @@ class Reader {
 
   private limit(line: Line, column: string, min: number, max: number): number | null {
     const text = line.text(column)
-    if (text && !between(text, min, max)) this.problem(line, `“${column}” ${min} ile ${max} arasında bir tam sayı olmalı ya da boş kalmalı.`)
+    if (text && !between(text, min, max)) this.problem(line, t(`“${this.word(column)}” ${min} ile ${max} arasında bir tam sayı olmalı ya da boş kalmalı.`, `“${this.word(column)}” has to be a whole number from ${min} to ${max}, or empty.`))
     return text ? Number(text) : null
   }
 
@@ -233,9 +285,9 @@ class Reader {
     const sheet = this.sheet('Genel', true)
     if (!sheet) return ''
     for (const row of sheet.rows.values()) {
-      if (key(textOf(row.get(0))) === key(label) && textOf(row.get(1))) return textOf(row.get(1))
+      if (same(textOf(row.get(0)), this.word(label)) && textOf(row.get(1))) return textOf(row.get(1))
     }
-    this.problems.push(`Genel: “${label}” boş.`)
+    this.problems.push(t(`${this.word('Genel')}: “${this.word(label)}” boş.`, `${this.word('Genel')}: “${this.word(label)}” is empty.`))
     return ''
   }
 
@@ -245,7 +297,7 @@ class Reader {
       if (!part.trim()) continue
       const day = dayNamed(part)
       if (day) found.add(day)
-      else this.problems.push(`Genel: “${part.trim()}” bir gün adı değil.`)
+      else this.problems.push(t(`${this.word('Genel')}: “${part.trim()}” bir gün adı değil.`, `${this.word('Genel')}: “${part.trim()}” is not the name of a day.`))
     }
     return ALL_DAYS.filter(day => found.has(day))
   }
@@ -257,14 +309,15 @@ class Reader {
       const start = this.time(line, 'Başlangıç')
       const end = this.time(line, 'Bitiş')
       if (!start || !end) continue
-      if (start >= end) this.problem(line, 'Bitiş, başlangıçtan sonra olmalı.')
-      else if (periods.length && start < periods.at(-1)!.end) this.problem(line, 'Önceki ders saati bitmeden başlıyor.')
-      const then = key(line.text('Sonrasında uzun ara'))
-      if (then === 'evet') breakAfter.push(periods.length)
-      else if (then && then !== 'hayır') this.problem(line, '“Sonrasında uzun ara” sütununa Evet yaz ya da boş bırak.')
+      if (start >= end) this.problem(line, t('Bitiş, başlangıçtan sonra olmalı.', 'The end has to be after the start.'))
+      else if (periods.length && start < periods.at(-1)!.end) this.problem(line, t('Önceki ders saati bitmeden başlıyor.', 'Starts before the previous period ends.'))
+      const then = line.text('Sonrasında uzun ara')
+      const says = (answer: string) => same(then, answer) || same(then, ENGLISH[answer])
+      if (says('Evet')) breakAfter.push(periods.length)
+      else if (then && !says('Hayır')) this.problem(line, t(`“${this.word('Sonrasında uzun ara')}” sütununa ${this.word('Evet')} yaz ya da boş bırak.`, `Write ${this.word('Evet')} in the column “${this.word('Sonrasında uzun ara')}” or leave it empty.`))
       periods.push({ start, end })
     }
-    if (!periods.length || periods.length > 24) this.problems.push('Saatler: 1 ile 24 arasında ders saati olmalı.')
+    if (!periods.length || periods.length > 24) this.problems.push(t(`${this.word('Saatler')}: 1 ile 24 arasında ders saati olmalı.`, `${this.word('Saatler')}: there have to be 1 to 24 periods.`))
     return { periods, breakAfter }
   }
 
@@ -283,7 +336,7 @@ class Reader {
       hours = Number(match?.[1] ?? 99)
       minutes = Number(match?.[2])
       if (hours > 23 || minutes > 59) {
-        this.problem(line, `“${text}” bir saat değil. 09:00 gibi yaz.`)
+        this.problem(line, t(`“${text}” bir saat değil. 09:00 gibi yaz.`, `“${text}” is not a time. Write it like 09:00.`))
         return undefined
       }
     }
@@ -297,13 +350,13 @@ class Reader {
       const match = part.match(/^(\p{L}+)(?:\s+(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?)?\.?$/u)
       const day = match && dayNamed(match[1])
       if (!day) {
-        this.problem(line, `“${part}” anlaşılmadı. “Pazartesi 1-4; Cuma 7; Salı” gibi yaz.`)
+        this.problem(line, t(`“${part}” anlaşılmadı. “Pazartesi 1-4; Cuma 7; Salı” gibi yaz.`, `“${part}” was not understood. Write it like “Monday 1-4; Friday 7; Tuesday”.`))
         continue
       }
       const from = Number(match[2] ?? 1)
       const to = match[2] ? Number(match[3] ?? from) : periods
       if (from < 1 || to > periods || from > to) {
-        this.problem(line, `“${part}”: ders saatleri 1 ile ${periods} arasında olmalı.`)
+        this.problem(line, t(`“${part}”: ders saatleri 1 ile ${periods} arasında olmalı.`, `“${part}”: periods have to be from 1 to ${periods}.`))
       } else if (days.includes(day)) {
         for (let period = from - 1; period < to; period++) slots.set(day + period, { day, period })
       }
@@ -316,9 +369,9 @@ class Reader {
     if (!text) return []
     const meetings = /^\d{1,2}(\s*\+\s*\d{1,2})*$/.test(text) ? text.split('+').map(Number) : []
     if (!meetings.length || meetings.includes(0)) {
-      this.problem(line, `“${text}” anlaşılmadı. Haftalık saatleri 2+2+1 gibi yaz.`)
+      this.problem(line, t(`“${text}” anlaşılmadı. Haftalık saatleri 2+2+1 gibi yaz.`, `“${text}” was not understood. Write weekly hours like 2+2+1.`))
     } else if (periods && Math.max(...meetings) > periods) {
-      this.problem(line, `Bir günde yalnızca ${periods} ders saati var; “${text}” sığmaz. 2+2+1 gibi böl.`)
+      this.problem(line, t(`Bir günde yalnızca ${periods} ders saati var; “${text}” sığmaz. 2+2+1 gibi böl.`, `A day has only ${periods} periods; “${text}” does not fit. Split it like 2+2+1.`))
     }
     return meetings
   }
@@ -330,7 +383,7 @@ class Reader {
       for (const piece of known.has(key(part)) ? [part] : part.split(',')) {
         const id = known.get(key(piece))
         if (id) found.add(id)
-        else if (piece.trim()) this.problem(line, `“${piece.trim()}” Gruplar sayfasında yok.`)
+        else if (piece.trim()) this.problem(line, t(`“${piece.trim()}” ${this.word('Gruplar')} sayfasında yok.`, `“${piece.trim()}” is not on the sheet ${this.word('Gruplar')}.`))
       }
     }
     return [...found]
@@ -338,9 +391,9 @@ class Reader {
 
   private roomType(line: Line, column: string): RoomType {
     const text = this.required(line, column)
-    const type = Object.entries(ROOM_TYPES).find(([, label]) => key(label) === key(text))?.[0]
+    const type = Object.entries(ROOM_TYPE_NAMES).find(([, names]) => names.some(name => same(name, text)))?.[0]
     if (text && !type) {
-      this.problem(line, `“${text}” bir mekân türü değil. Şunlardan biri olmalı: ${Object.values(ROOM_TYPES).join(', ')}.`)
+      this.problem(line, t(`“${text}” bir mekân türü değil. Şunlardan biri olmalı: ${Object.values(ROOM_TYPES).join(', ')}.`, `“${text}” is not a room type. It has to be one of these: ${Object.values(ROOM_TYPES).join(', ')}.`))
     }
     return (type ?? 'CLASSROOM') as RoomType
   }
@@ -348,7 +401,7 @@ class Reader {
   private count(line: Line, column: string): number {
     const text = this.required(line, column)
     if (text && !/^0*[1-9]\d{0,5}$/.test(text)) {
-      this.problem(line, `“${column}” pozitif bir tam sayı olmalı, “${text}” değil.`)
+      this.problem(line, t(`“${this.word(column)}” pozitif bir tam sayı olmalı, “${text}” değil.`, `“${this.word(column)}” has to be a positive whole number, not “${text}”.`))
     }
     return Number(text)
   }
@@ -357,7 +410,7 @@ class Reader {
     const name = this.required(line, 'Ad')
     if (!name) return undefined
     if (known.has(key(name))) {
-      this.problem(line, `“${name}” bu sayfada ikinci kez geçiyor.`)
+      this.problem(line, t(`“${name}” bu sayfada ikinci kez geçiyor.`, `“${name}” is on this sheet twice.`))
       return undefined
     }
     known.set(key(name), name)
@@ -368,37 +421,38 @@ class Reader {
     const name = required ? this.required(line, column) : line.text(column)
     if (!name) return null
     const id = known.get(key(name))
-    if (!id) this.problem(line, `“${name}” ${sheet} sayfasında yok.`)
+    if (!id) this.problem(line, t(`“${name}” ${this.word(sheet)} sayfasında yok.`, `“${name}” is not on the sheet ${this.word(sheet)}.`))
     return id ?? null
   }
 
   private required(line: Line, column: string): string {
     const text = line.text(column)
-    if (!text) this.problem(line, `“${column}” boş.`)
+    if (!text) this.problem(line, t(`“${this.word(column)}” boş.`, `“${this.word(column)}” is empty.`))
     return text
   }
 
   private lines(name: TableName, required = true): Line[] {
     const sheet = this.sheet(name, required)
     if (!sheet) return []
-    const columns = new Map([...(sheet.rows.get(1) ?? [])].map(([index, value]) => [key(textOf(value)), index]))
-    const missing = COLUMNS[name].filter(column => !columns.has(key(column)) && !NEW_COLUMNS.includes(column))
+    const columns = new Map([...(sheet.rows.get(1) ?? [])].map(([index, value]) => [plain(textOf(value)), index]))
+    const at = (column: string) => columns.get(plain(this.word(column)))
+    const missing = COLUMNS[name].filter(column => at(column) === undefined && !NEW_COLUMNS.includes(column))
     if (missing.length) {
-      this.problems.push(`${name}: ilk satırda şu sütunlar eksik: ${missing.join(', ')}.`)
+      this.problems.push(t(`${this.word(name)}: ilk satırda şu sütunlar eksik: ${missing.map(c => this.word(c)).join(', ')}.`, `${this.word(name)}: these columns are missing from the first row: ${missing.map(c => this.word(c)).join(', ')}.`))
       return []
     }
     return [...sheet.rows]
       .filter(([number]) => number > 1)
       .map(([number, cells]): Line => {
-        const value = (column: string) => cells.get(columns.get(key(column)) ?? -1)
-        return { where: `${name}, ${number}. satır`, has: column => columns.has(key(column)), value, text: column => textOf(value(column)) }
+        const value = (column: string) => cells.get(at(column) ?? -1)
+        return { where: t(`${this.word(name)}, ${number}. satır`, `${this.word(name)}, row ${number}`), has: column => at(column) !== undefined, value, text: column => textOf(value(column)) }
       })
       .filter(line => COLUMNS[name].some(line.text))
   }
 
   private sheet(name: string, required: boolean): ReadSheet | undefined {
-    const sheet = this.sheets.find(s => key(s.name) === key(name))
-    if (!sheet && required) this.problems.push(`“${name}” sayfası yok. Şablondaki sayfa adlarını değiştirme.`)
+    const sheet = this.sheets.find(s => same(s.name, this.word(name)))
+    if (!sheet && required) this.problems.push(t(`“${this.word(name)}” sayfası yok. Şablondaki sayfa adlarını değiştirme.`, `There is no sheet “${this.word(name)}”. Do not change the names of the sheets in the template.`))
     return sheet
   }
 
@@ -408,4 +462,4 @@ class Reader {
 }
 
 const between = (text: string, min: number, max: number) => /^\d{1,2}$/.test(text) && Number(text) >= min && Number(text) <= max
-const dayNamed = (text: string) => ALL_DAYS.find(day => key(DAYS[day]) === key(text))
+const dayNamed = (text: string) => ALL_DAYS.find(day => DAY_NAMES[day].some(name => same(name, text)))

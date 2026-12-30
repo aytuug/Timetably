@@ -1,7 +1,9 @@
-export const SCHEMES = { system: 'Cihazınki', light: 'Açık', dark: 'Koyu' }
-export const COLORS = { green: 'Yeşil', blue: 'Mavi', purple: 'Mor', gray: 'Gri' }
-export const SIZES = { normal: 'Normal', large: 'Büyük', larger: 'Çok büyük' }
-export const DURATIONS = { 10: '10 saniye', 30: '30 saniye', 120: '2 dakika', 600: '10 dakika' }
+import { t } from './language'
+
+export const SCHEMES = { system: t('Cihazınki', 'Automatic'), light: t('Açık', 'Light'), dark: t('Koyu', 'Dark') }
+export const COLORS = { green: t('Yeşil', 'Green'), blue: t('Mavi', 'Blue'), purple: t('Mor', 'Purple'), gray: t('Gri', 'Grey') }
+export const SIZES = { normal: 'Normal', large: t('Büyük', 'Large'), larger: t('Çok büyük', 'Very large') }
+export const DURATIONS = { 10: t('10 saniye', '10 seconds'), 30: t('30 saniye', '30 seconds'), 120: t('2 dakika', '2 minutes'), 600: t('10 dakika', '10 minutes') }
 
 export type Settings = {
   scheme: keyof typeof SCHEMES

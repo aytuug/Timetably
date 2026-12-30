@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
+import { count, t } from './language'
 import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
 import { DAYS, RULES, SHORT_DAYS } from './labels'
@@ -7,9 +8,9 @@ import { usePhone } from './media'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
 
 type View = 'group' | 'teacher' | 'room'
-const VIEWS: Record<View, string> = { group: 'Grup', teacher: 'Öğretmen', room: 'Mekân' }
+const VIEWS: Record<View, string> = { group: t('Grup', 'Group'), teacher: t('Öğretmen', 'Teacher'), room: t('Mekân', 'Room') }
 
-const ALL_OF: Record<View, string> = { group: 'Bütün gruplar', teacher: 'Bütün öğretmenler', room: 'Bütün mekânlar' }
+const ALL_OF: Record<View, string> = { group: t('Bütün gruplar', 'All groups'), teacher: t('Bütün öğretmenler', 'All teachers'), room: t('Bütün mekânlar', 'All rooms') }
 
 type Props = {
   input: PlanInput
@@ -75,9 +76,9 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
 
   return (
     <div className="timetable">
-      <section aria-label="Haftalık program">
+      <section aria-label={t('Haftalık program', 'Weekly timetable')}>
         <div className="chooser">
-          <div role="group" aria-label="Görünüm">
+          <div role="group" aria-label={t('Görünüm', 'View')}>
             {(Object.keys(VIEWS) as View[]).map(v => (
               <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>{VIEWS[v]}</button>
             ))}
@@ -89,11 +90,11 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
             linesOf={l => [sectionOf(l).name, ...(['teacher', 'group', 'room'] as View[]).filter(v => v !== view).map(v => ownersOf(l, v).map(id => names[v].get(id)).join(', '))]} />
         </div>
         {phone && (
-          <div className="days" role="group" aria-label="Gün">
+          <div className="days" role="group" aria-label={t('Gün', 'Day')}>
             {grid.days.map(d => (
               <button key={d} aria-pressed={d === day} aria-label={DAYS[d]} onClick={() => setChosenDay(d)}>{SHORT_DAYS[d]}</button>
             ))}
-            <button aria-pressed={day === 'week'} onClick={() => setChosenDay('week')}>Hafta</button>
+            <button aria-pressed={day === 'week'} onClick={() => setChosenDay('week')}>{t('Hafta', 'Week')}</button>
           </div>
         )}
         <div className="scroll">
@@ -148,7 +149,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
                   {details.map(v => (
                     <span key={v}>{ownersOf(lesson, v).map(id => names[v].get(id)).join(', ')}</span>
                   ))}
-                  {lesson.pinned && <i role="img" aria-label="Sabit" title="Sabit: yeniden çözünce yerinde kalır">📌</i>}
+                  {lesson.pinned && <i role="img" aria-label={t('Sabit', 'Pinned')} title={t('Sabit: yeniden çözünce yerinde kalır', 'Pinned: stays in place when solving again')}>📌</i>}
                 </button>
               )
             }))}
@@ -158,14 +159,14 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
 
       <aside>
         {selected && (
-          <section className="details" aria-label="Seçili ders">
+          <section className="details" aria-label={t('Seçili ders', 'Selected lesson')}>
             <div className="title">
               <h2>{sectionOf(selected).name}</h2>
-              <button className="quiet" onClick={() => setSelectedId(undefined)}>Kapat</button>
+              <button className="quiet" onClick={() => setSelectedId(undefined)}>{t('Kapat', 'Close')}</button>
             </div>
             <p>
               {names.teacher.get(sectionOf(selected).teacherId)}<br />
-              {selected.groupIds.map(id => names.group.get(id)).join(', ')} ({selected.studentCount} öğrenci)
+              {selected.groupIds.map(id => names.group.get(id)).join(', ')} {t(`(${selected.studentCount} öğrenci)`, `(${count(selected.studentCount, 'student')})`)}
             </p>
             <Place key={selected.id} {...{ input, timetable, locked, onMove }} lesson={selected} />
             {[...(problemsByLesson.get(selected.id) ?? [])].map(rule => (
@@ -173,53 +174,52 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
             ))}
           </section>
         )}
-        <section className="quality" aria-label="Programın durumu">
+        <section className="quality" aria-label={t('Programın durumu', 'State of the timetable')}>
           <h2 className={timetable.valid ? 'ok' : 'warning'}>
-            {timetable.valid ? 'Bütün zorunlu kurallara uyuyor'
-              : timetable.missing ? `${timetable.missing} dersin yeri henüz belli değil` : 'Zorunlu kural ihlali var'}
+            {timetable.valid ? t('Bütün zorunlu kurallara uyuyor', 'Follows all mandatory rules')
+              : timetable.missing ? t(`${timetable.missing} dersin yeri henüz belli değil`, `${count(timetable.missing, 'lesson')} without a place yet`) : t('Zorunlu kural ihlali var', 'Mandatory rules are broken')}
           </h2>
           <ul className="violations">
             {timetable.violations.slice(0, 20).map((v, i) => (
               <li key={i}>
                 <button onClick={() => show(timetable.lessons.find(l => l.id === v.lessonIds[0])!)}>
                   <strong>{RULES[v.rule] ?? v.rule}</strong>
-                  {v.detail ?? [...new Set(v.lessonIds.map(id => sectionOf(timetable.lessons.find(l => l.id === id)!).name))].join(' ve ')}
+                  {v.detail ?? [...new Set(v.lessonIds.map(id => sectionOf(timetable.lessons.find(l => l.id === id)!).name))].join(t(' ve ', ' and '))}
                 </button>
               </li>
             ))}
-            {timetable.violations.length > 20 && <li>ve {timetable.violations.length - 20} ihlal daha</li>}
+            {timetable.violations.length > 20 && <li>{t(`ve ${timetable.violations.length - 20} ihlal daha`, `and ${timetable.violations.length - 20} more`)}</li>}
           </ul>
           {!timetable.valid && !locked && !diagnosis.obstacles.length && (
             <div className="hint">
               <p>
-                Verilerde kesin bir engel görünmüyor. “Az değiştirerek iyileştir” ile düzeltmeyi dene; olmazsa süreyi
-                uzat ya da baştan oluştur.
+                {t('Verilerde kesin bir engel görünmüyor. “Az değiştirerek iyileştir” ile düzeltmeyi dene; olmazsa süreyi uzat ya da baştan oluştur.', 'Nothing in the data rules out a solution. Try “Improve with few changes”; if that does not help, allow more time or start afresh.')}
               </p>
               {diagnosis.tightest.length > 0 && (
                 <>
-                  <p>Yine olmuyorsa en sıkışık yerleri rahatlat:</p>
-                  <ul>{diagnosis.tightest.map(l => <li key={l.name}>{l.name}: {l.available} saatin {l.needed} saati dolu</li>)}</ul>
+                  <p>{t('Yine olmuyorsa en sıkışık yerleri rahatlat:', 'If it still fails, ease the tightest spots:')}</p>
+                  <ul>{diagnosis.tightest.map(l => <li key={l.name}>{t(`${l.name}: ${l.available} saatin ${l.needed} saati dolu`, `${l.name}: ${l.needed} of ${count(l.available, 'hour')} taken`)}</li>)}</ul>
                 </>
               )}
             </div>
           )}
           {timetable.costs.some(c => c.soft > 0 || c.rule === 'Student gaps') && (
             <>
-              <h3>İyileştirilebilecekler</h3>
+              <h3>{t('İyileştirilebilecekler', 'What could be better')}</h3>
               <table>
                 <tbody>
                   {timetable.costs.filter(c => c.soft > 0 || c.rule === 'Student gaps').map(c => (
                     <tr key={c.rule} className={c.hard ? 'warning' : ''}>
                       <th scope="row">{RULES[c.rule] ?? c.rule}</th>
-                      <td>{c.hard ? 'zorunlu' : `−${c.soft}`}</td>
+                      <td>{c.hard ? t('zorunlu', 'mandatory') : `−${c.soft}`}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="hint">Sayılar ceza puanıdır; küçük olan daha iyidir.</p>
+              <p className="hint">{t('Sayılar ceza puanıdır; küçük olan daha iyidir.', 'The numbers are penalty points; fewer is better.')}</p>
             </>
           )}
-          {!selected && <p className="hint">{phone ? 'Taşımak için derse dokun.' : 'Taşımak için bir dersi sürükle ya da üzerine tıkla.'} Taşınan ders sabitlenir.</p>}
+          {!selected && <p className="hint">{phone ? t('Taşımak için derse dokun.', 'Tap a lesson to move it.') : t('Taşımak için bir dersi sürükle ya da üzerine tıkla.', 'Drag a lesson to move it, or click it.')}{' '}{t('Taşınan ders sabitlenir.', 'A moved lesson is pinned.')}</p>}
         </section>
       </aside>
     </div>
@@ -237,7 +237,7 @@ function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagno
   return (
     <>
       <label>
-        Zaman
+        {t('Zaman', 'Time')}
         <select disabled={locked} value={`${lesson.day}-${lesson.period}`} onChange={e => {
           const [day, period] = e.target.value.split('-') as [Day, string]
           onMove({ ...place, day, period: +period, roomId: roomFor(input, timetable, lesson, day, +period) }, true)
@@ -249,7 +249,7 @@ function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagno
                 const here = day === lesson.day && p === lesson.period
                 return (
                   <option key={p} value={`${day}-${p}`} disabled={!here && broken.includes('Block fits day')}>
-                    {DAYS[day]} {span(grid, p, lesson.duration)}{broken.length ? ' (çakışıyor)' : ''}
+                    {DAYS[day]} {span(grid, p, lesson.duration)}{broken.length ? t(' (çakışıyor)', ' (clashes)') : ''}
                   </option>
                 )
               })}
@@ -258,18 +258,18 @@ function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagno
         </select>
       </label>
       <label>
-        Mekân
+        {t('Mekân', 'Room')}
         <select disabled={locked} value={lesson.roomId} onChange={e => onMove({ ...place, roomId: e.target.value }, true)}>
           {roomOptions.map(r => (
             <option key={r.id} value={r.id}>
-              {r.name}{brokenRules(input, timetable, lesson, lesson.day, lesson.period, r.id).includes('Room conflict') ? ' (dolu)' : ''}
+              {r.name}{brokenRules(input, timetable, lesson, lesson.day, lesson.period, r.id).includes('Room conflict') ? t(' (dolu)', ' (taken)') : ''}
             </option>
           ))}
         </select>
       </label>
       <label className="check">
         <input type="checkbox" disabled={locked} checked={lesson.pinned} onChange={e => onMove(place, e.target.checked)} />
-        Sabit: yeniden çözünce yerinde kalsın
+        {t('Sabit: yeniden çözünce yerinde kalsın', 'Pinned: keep in place when solving again')}
       </label>
     </>
   )

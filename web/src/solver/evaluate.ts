@@ -1,4 +1,5 @@
 import { DAYS } from '../days'
+import { count as counted, t } from '../language'
 import type { Day, Lesson, PlanInput, Teacher, Timetable, Violation, Weight } from '../types'
 import type { Problem } from './lessons'
 
@@ -50,7 +51,7 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
   }
   const checkDays = (rule: string, name: string, own: Lesson[], limit: number) => {
     for (const [day, periods] of busyPeriods(own)) {
-      exceed(rule, periods.size - limit, own.filter(l => l.day === day), `${name}, ${DAYS[day]}: ${periods.size} saat, sınır ${limit}`)
+      exceed(rule, periods.size - limit, own.filter(l => l.day === day), t(`${name}, ${DAYS[day]}: ${periods.size} saat, sınır ${limit}`, `${name}, ${DAYS[day]}: ${counted(periods.size, 'hour')}, limit ${limit}`))
     }
   }
   const sections = new Map(input.sections.map(s => [s.id, s]))
@@ -89,7 +90,7 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
     checkDays('Teacher daily hours', teacher.name, own, teacherLimit(input, teacher))
     const days = busyPeriods(own).size
     const most = input.grid.days.length - (teacher.freeDays ?? 0)
-    exceed('Teacher free days', days - most, own, `${teacher.name}: ${days} gün geliyor, en çok ${Math.max(0, most)} olmalı`)
+    exceed('Teacher free days', days - most, own, t(`${teacher.name}: ${days} gün geliyor, en çok ${Math.max(0, most)} olmalı`, `${teacher.name}: comes on ${counted(days, 'day')}, at most ${Math.max(0, most)} allowed`))
   }
   for (const group of problem.groups) {
     const own = lessons.filter(l => l.groupIds.includes(group.id))

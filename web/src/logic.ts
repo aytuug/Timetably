@@ -1,4 +1,5 @@
 import { DAYS } from './labels'
+import { t } from './language'
 import { fitsDay, groupLimit, teacherLimit, weightOf } from './solver/evaluate'
 import type { Day, Grid, Lesson, PlanInput, Room, Section, Slot, Timetable } from './types'
 
@@ -175,28 +176,28 @@ export function mergeImported(imported: PlanInput, plan: PlanInput): PlanInput {
 /** What still has to be filled in before the plan can be saved, in the user's words. */
 export function missing(input: PlanInput): string[] {
   const problems: string[] = []
-  if (!input.name.trim()) problems.push('Planın adı boş.')
-  if (!input.grid.days.length) problems.push('En az bir gün seç.')
-  if (!input.grid.periods.length) problems.push('En az bir ders saati ekle.')
+  if (!input.name.trim()) problems.push(t('Planın adı boş.', 'The plan has no name.'))
+  if (!input.grid.days.length) problems.push(t('En az bir gün seç.', 'Choose at least one day.'))
+  if (!input.grid.periods.length) problems.push(t('En az bir ders saati ekle.', 'Add at least one period.'))
   input.grid.periods.forEach((p, i) => {
-    if (!p.start || !p.end || p.start >= p.end) problems.push(`${i + 1}. ders saatinin bitişi başlangıcından sonra olmalı.`)
-    else if (i > 0 && p.start < input.grid.periods[i - 1].end) problems.push(`${i + 1}. ders saati bir öncekiyle çakışıyor.`)
+    if (!p.start || !p.end || p.start >= p.end) problems.push(t(`${i + 1}. ders saatinin bitişi başlangıcından sonra olmalı.`, `Period ${i + 1} has to end after it starts.`))
+    else if (i > 0 && p.start < input.grid.periods[i - 1].end) problems.push(t(`${i + 1}. ders saati bir öncekiyle çakışıyor.`, `Period ${i + 1} overlaps the one before.`))
   })
   const nameless = (list: { name: string }[], what: string) => {
-    if (list.some(x => !x.name.trim())) problems.push(`Adı boş ${what} var.`)
+    if (list.some(x => !x.name.trim())) problems.push(t(`Adı boş ${what} var.`, `There is a ${what} without a name.`))
   }
-  nameless(input.teachers, 'öğretmen')
-  nameless(input.rooms, 'mekân')
-  nameless(input.groups, 'grup')
-  nameless(input.sections, 'ders')
-  for (const r of input.rooms) if (!(r.capacity >= 1)) problems.push(`“${r.name}”: kapasite en az 1 olmalı.`)
-  for (const g of input.groups) if (!(g.size >= 1)) problems.push(`“${g.name}”: öğrenci sayısı en az 1 olmalı.`)
+  nameless(input.teachers, t('öğretmen', 'teacher'))
+  nameless(input.rooms, t('mekân', 'room'))
+  nameless(input.groups, t('grup', 'group'))
+  nameless(input.sections, t('ders', 'lesson'))
+  for (const r of input.rooms) if (!(r.capacity >= 1)) problems.push(t(`“${r.name}”: kapasite en az 1 olmalı.`, `“${r.name}”: the capacity has to be at least 1.`))
+  for (const g of input.groups) if (!(g.size >= 1)) problems.push(t(`“${g.name}”: öğrenci sayısı en az 1 olmalı.`, `“${g.name}”: the number of students has to be at least 1.`))
   const limits = [input.limits?.teacherHours, input.limits?.groupHours, ...input.teachers.map(t => t.maxHours)]
-  if (limits.some(n => n != null && !(n >= 1))) problems.push('Günlük saat sınırı en az 1 olmalı ya da boş kalmalı.')
+  if (limits.some(n => n != null && !(n >= 1))) problems.push(t('Günlük saat sınırı en az 1 olmalı ya da boş kalmalı.', 'A daily limit has to be at least 1 or left empty.'))
   const teacherIds = new Set(input.teachers.map(t => t.id))
   for (const s of input.sections) {
-    if (!teacherIds.has(s.teacherId)) problems.push(`“${s.name}”: öğretmen seç.`)
-    if (!s.meetings.length) problems.push(`“${s.name}”: haftalık saatleri yaz, örneğin 2+2+1.`)
+    if (!teacherIds.has(s.teacherId)) problems.push(t(`“${s.name}”: öğretmen seç.`, `“${s.name}”: choose a teacher.`))
+    if (!s.meetings.length) problems.push(t(`“${s.name}”: haftalık saatleri yaz, örneğin 2+2+1.`, `“${s.name}”: enter the weekly hours, for example 2+2+1.`))
   }
   return problems
 }
@@ -238,7 +239,7 @@ export function hue(text: string): number {
 }
 
 export const EMPTY_PLAN: PlanInput = {
-  name: 'Yeni plan',
+  name: t('Yeni plan', 'New plan'),
   grid: {
     days: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
     periods: [9, 10, 11, 12, 14, 15, 16, 17].map(h => {

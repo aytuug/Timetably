@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { t } from './language'
 import { FileError } from './files'
 import { errorText } from './labels'
 
@@ -21,7 +22,7 @@ export function ImportButton<T>({ label, accept, disabled, read, onRead }: {
       await onRead(await read(new Uint8Array(await file.arrayBuffer())))
     } catch (e) {
       setError(e instanceof FileError
-        ? { text: 'Dosya alınamadı. Şunları düzeltip yeniden dene:', problems: e.problems }
+        ? { text: t('Dosya alınamadı. Şunları düzeltip yeniden dene:', 'The file could not be used. Correct these and try again:'), problems: e.problems }
         : { text: errorText(e), problems: [] })
     } finally {
       setBusy(false)
@@ -30,7 +31,7 @@ export function ImportButton<T>({ label, accept, disabled, read, onRead }: {
 
   return (
     <>
-      <button disabled={disabled || busy} onClick={() => picker.current!.click()}>{busy ? 'Okunuyor…' : label}</button>
+      <button disabled={disabled || busy} onClick={() => picker.current!.click()}>{busy ? t('Okunuyor…', 'Reading…') : label}</button>
       <input ref={picker} type="file" hidden accept={accept} aria-label={label} onChange={e => {
         const file = e.target.files?.[0]
         e.target.value = '' // so that the same file can be picked again once corrected
@@ -42,7 +43,7 @@ export function ImportButton<T>({ label, accept, disabled, read, onRead }: {
           {error.problems.length > 0 && (
             <ul>
               {error.problems.slice(0, 100).map(p => <li key={p}>{p}</li>)}
-              {error.problems.length > 100 && <li>ve {error.problems.length - 100} sorun daha</li>}
+              {error.problems.length > 100 && <li>{t(`ve ${error.problems.length - 100} sorun daha`, `and ${error.problems.length - 100} more problems`)}</li>}
             </ul>
           )}
         </div>

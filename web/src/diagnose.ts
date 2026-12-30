@@ -1,3 +1,4 @@
+import { count, lower, t } from './language'
 import { ROOM_TYPES, RULES } from './labels'
 import { evaluate, fitsDay, groupLimit, teacherLimit, weightOf } from './solver/evaluate'
 import { lessonsOf, type OpenLesson } from './solver/lessons'
@@ -48,15 +49,15 @@ export function diagnose(input: PlanInput): Diagnosis {
     const starts = startsOf(duration, new Set([...away.get(teacher.id)!, ...closed]))
     if (!startsOf(duration).length) {
       once(`time ${section.id}`, {
-        problem: `“${section.name}” aralıksız ${duration} saat istiyor, ama hiçbir günde bu kadar uzun bir bölüm yok.`,
-        fix: 'Haftalık saatlerini daha kısa parçalara böl, örneğin 4 yerine 2+2.',
+        problem: t(`“${section.name}” aralıksız ${duration} saat istiyor, ama hiçbir günde bu kadar uzun bir bölüm yok.`, `“${section.name}” needs ${count(duration, 'hour')} in a row, but no day has a stretch that long.`),
+        fix: t('Haftalık saatlerini daha kısa parçalara böl, örneğin 4 yerine 2+2.', 'Split its weekly hours into shorter parts, for example 2+2 instead of 4.'),
       })
     } else if (!starts.length) {
       once(`time ${section.id}`, {
         problem: closed.size
-          ? `“${section.name}” hiçbir saate sığmıyor: dersin olabileceği ve ${teacher.name} için uygun aralıksız ${duration} saat yok.`
-          : `“${section.name}” hiçbir saate sığmıyor: ${teacher.name} haftanın hiçbir gününde aralıksız ${duration} saat müsait değil.`,
-        fix: `Öğretmenin müsait saatlerini${closed.size ? ' ya da dersin olabileceği saatleri' : ''} artır ya da dersin haftalık saatlerini böl.`,
+          ? t(`“${section.name}” hiçbir saate sığmıyor: dersin olabileceği ve ${teacher.name} için uygun aralıksız ${duration} saat yok.`, `“${section.name}” does not fit anywhere: there are no ${count(duration, 'hour')} in a row when the lesson may take place and ${teacher.name} is available.`)
+          : t(`“${section.name}” hiçbir saate sığmıyor: ${teacher.name} haftanın hiçbir gününde aralıksız ${duration} saat müsait değil.`, `“${section.name}” does not fit anywhere: ${teacher.name} is not available for ${count(duration, 'hour')} in a row on any day.`),
+        fix: t(`Öğretmenin müsait saatlerini${closed.size ? ' ya da dersin olabileceği saatleri' : ''} artır ya da dersin haftalık saatlerini böl.`, `Add available hours for the teacher${closed.size ? ' or possible hours for the lesson' : ''}, or split its weekly hours.`),
       })
     }
     const sameType = input.rooms.filter(r => r.type === section.roomType)
@@ -64,13 +65,13 @@ export function diagnose(input: PlanInput): Diagnosis {
     if (!sameType.length) {
       const all = lessons.filter(l => sectionOf(l).roomType === section.roomType)
       once(`type ${section.roomType}`, {
-        problem: `${some(names(all))} için ${lower(ROOM_TYPES[section.roomType])} gerekiyor, ama bu türde mekân yok.`,
-        fix: 'Bu türde bir mekân ekle ya da derslerin mekân türünü değiştir.',
+        problem: t(`${some(names(all))} için ${lower(ROOM_TYPES[section.roomType])} gerekiyor, ama bu türde mekân yok.`, `${some(names(all))} ${names(all).length > 1 ? 'need' : 'needs'} a room of the type “${ROOM_TYPES[section.roomType]}”, but there is none.`),
+        fix: t('Bu türde bir mekân ekle ya da derslerin mekân türünü değiştir.', 'Add a room of this type or change the room type of the lessons.'),
       })
     } else if (largest < studentCount) {
       once(`room ${section.id}`, {
-        problem: `“${section.name}” ${studentCount} öğrenci alıyor, ama en büyük ${lower(ROOM_TYPES[section.roomType])} ${largest} kişilik.`,
-        fix: 'Daha büyük bir mekân ekle ya da dersi şubelere böl.',
+        problem: t(`“${section.name}” ${studentCount} öğrenci alıyor, ama en büyük ${lower(ROOM_TYPES[section.roomType])} ${largest} kişilik.`, `“${section.name}” has ${count(studentCount, 'student')}, but the largest ${lower(ROOM_TYPES[section.roomType])} seats ${largest}.`),
+        fix: t('Daha büyük bir mekân ekle ya da dersi şubelere böl.', 'Add a larger room or split the lesson into sections.'),
       })
     }
     const pin = pins.get(lesson.id)
@@ -92,8 +93,8 @@ export function diagnose(input: PlanInput): Diagnosis {
   for (const { rule, lessonIds, detail } of evaluate(input, { groups, lessons }, pinned).violations) {
     const involved = names(lessonIds.map(id => byId.get(id)!))
     once(`pin ${rule} ${lessonIds}`, {
-      problem: `Sabitlenen ${detail ? some(involved) : involved.join(' ve ')} kurala uymuyor: ${lowerFirst(RULES[rule])}${detail ? ` (${detail})` : ''}.`,
-      fix: involved.length > 1 ? 'Birinin sabitini kaldır ya da yerini değiştir.' : 'Sabitini kaldır ya da yerini değiştir.',
+      problem: t(`Sabitlenen ${detail ? some(involved) : involved.join(' ve ')} kurala uymuyor: ${lowerFirst(RULES[rule])}${detail ? ` (${detail})` : ''}.`, `${detail ? some(involved) : involved.join(' and ')}, as pinned, ${involved.length > 1 ? 'break' : 'breaks'} a rule: ${lowerFirst(RULES[rule])}${detail ? ` (${detail})` : ''}.`),
+      fix: involved.length > 1 ? t('Birinin sabitini kaldır ya da yerini değiştir.', 'Unpin or move one of them.') : t('Sabitini kaldır ya da yerini değiştir.', 'Unpin or move it.'),
     })
   }
 
@@ -124,7 +125,7 @@ export function diagnose(input: PlanInput): Diagnosis {
   function compareDays(own: Task[], who: string, hours: number, freeDays: number, fix: string) {
     const long = own.find(t => t.lesson.duration > hours)
     if (long) {
-      once(`limit ${who}`, { problem: `${who} günde en çok ${hours} saat ders olabilir, ama “${sectionOf(long.lesson).name}” tek seferde ${long.lesson.duration} saat.`, fix: 'Dersin haftalık saatlerini böl ya da günlük sınırı yükselt.' })
+      once(`limit ${who}`, { problem: t(`${who} için günde en çok ${hours} saat ders olabilir, ama “${sectionOf(long.lesson).name}” tek seferde ${long.lesson.duration} saat.`, `${who} can have at most ${count(hours, 'hour')} of lessons a day, but “${sectionOf(long.lesson).name}” takes ${count(long.lesson.duration, 'hour')} at once.`), fix: t('Dersin haftalık saatlerini böl ya da günlük sınırı yükselt.', 'Split its weekly hours or raise the daily limit.') })
       return
     }
     const days = Math.max(0, grid.days.length - freeDays)
@@ -138,11 +139,11 @@ export function diagnose(input: PlanInput): Diagnosis {
       const available = sum(perDay.slice(0, days))
       const needed = sum(list.map(t => Math.floor(t.lesson.duration / length)))
       if (needed <= available) continue
-      const limits = [hours < Infinity && `günde en çok ${hours} saat`, freeDays > 0 && `haftada ${freeDays} boş gün`].filter(Boolean).join(' ve ')
+      const limits = [hours < Infinity && t(`günde en çok ${hours} saat`, `at most ${count(hours, 'hour')} a day`), freeDays > 0 && t(`haftada ${freeDays} boş gün`, `${count(freeDays, 'free day')} a week`)].filter(Boolean).join(t(' ve ', ' and '))
       once(`limit ${who}`, {
         problem: length === 1
-          ? `${who} toplam ${needed} saat ders var, ama ${limits} kuralıyla en çok ${available} saat yapılabilir.`
-          : `${who} aralıksız ${length} saatlik ${needed} boşluk gerekiyor, ama ${limits} kuralıyla en çok ${available} tane çıkıyor.`,
+          ? t(`${who} için toplam ${needed} saat ders var, ama ${limits} kuralıyla en çok ${available} saat yapılabilir.`, `${who} must have ${count(needed, 'hour')} of lessons, but with ${limits} there is room for only ${available}.`)
+          : t(`${who} için aralıksız ${length} saatlik ${needed} boşluk gerekiyor, ama ${limits} kuralıyla en çok ${available} tane çıkıyor.`, `${who} must have ${count(needed, 'block')} of ${length} hours in a row, but with ${limits} there is room for only ${available}.`),
         fix,
       })
       return
@@ -157,37 +158,37 @@ export function diagnose(input: PlanInput): Diagnosis {
     const hours = strict('Teacher daily hours') ? teacherLimit(input, teacher) : Infinity
     const freeDays = strict('Teacher free days') ? (teacher.freeDays ?? 0) : 0
     if (hours < Infinity || freeDays) {
-      compareDays(own, `${teacher.name} için`, hours, freeDays, 'Günlük sınırı yükselt, boş gün sayısını azalt ya da bir dersini başka bir öğretmene ver.')
+      compareDays(own, teacher.name, hours, freeDays, t('Günlük sınırı yükselt, boş gün sayısını azalt ya da bir dersini başka bir öğretmene ver.', 'Raise the daily limit, reduce the free days, or give a lesson to another teacher.'))
     }
     compare(own, [{ blocked: pinnedCells(own) }], (kind, facts) => kind === 'hours'
       ? {
-          problem: `${teacher.name}: ${facts.all ? 'dersleri' : some(names(facts.tasks.map(t => t.lesson)))} toplam ${facts.needed} saat tutuyor, ama bunlara uygun yalnızca ${facts.available} saat var.`,
-          fix: 'Müsait saatlerini artır ya da derslerinden birini başka bir öğretmene ver.',
+          problem: t(`${teacher.name}: ${facts.all ? 'dersleri' : some(names(facts.tasks.map(t => t.lesson)))} toplam ${facts.needed} saat tutuyor, ama bunlara uygun yalnızca ${facts.available} saat var.`, `${teacher.name}: ${facts.all ? 'the lessons' : some(names(facts.tasks.map(t => t.lesson)))} take ${count(facts.needed, 'hour')} in total, but only ${facts.available} are possible for them.`),
+          fix: t('Müsait saatlerini artır ya da derslerinden birini başka bir öğretmene ver.', 'Add available hours or give one of the lessons to another teacher.'),
         }
       : {
-          problem: `${teacher.name}: aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama müsait olduğu saatlerden en çok ${facts.available} tane çıkıyor.`,
-          fix: 'Müsait saatlerini artır ya da uzun derslerinden birini böl, örneğin 2 yerine 1+1.',
+          problem: t(`${teacher.name}: aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama müsait olduğu saatlerden en çok ${facts.available} tane çıkıyor.`, `${teacher.name}: needs ${count(facts.needed, 'block')} of ${facts.length} hours in a row, but the available hours hold only ${facts.available}.`),
+          fix: t('Müsait saatlerini artır ya da uzun derslerinden birini böl, örneğin 2 yerine 1+1.', 'Add available hours or split one of the long lessons, for example 1+1 instead of 2.'),
         })
   }
   for (const group of groups) {
     const own = tasks.filter(t => t.lesson.groupIds.includes(group.id))
     const daily = strict('Group daily hours') ? groupLimit(input) : Infinity
     if (daily < Infinity) {
-      compareDays(own, input.enrollments.length ? `${some(names(own.map(t => t.lesson)))} derslerini alan öğrenciler için` : `${group.name} için`,
-        daily, 0, 'Günlük sınırı yükselt, ders saatlerini azalt ya da haftaya gün ekle.')
+      compareDays(own, input.enrollments.length ? t(`${some(names(own.map(t => t.lesson)))} derslerini alan öğrenciler`, `Students taking ${some(names(own.map(t => t.lesson)))}`) : group.name,
+        daily, 0, t('Günlük sınırı yükselt, ders saatlerini azalt ya da haftaya gün ekle.', 'Raise the daily limit, reduce the lesson hours, or add a day to the week.'))
     }
     // Groups made from enrollments have no name that anybody knows.
-    const who = input.enrollments.length ? 'Aynı öğrencilerin aldığı' : `${group.name}:`
+    const who = input.enrollments.length ? t('Aynı öğrencilerin aldığı', 'For the same students,') : `${group.name}:`
     compare(own, [{ blocked: pinnedCells(own) }], (kind, facts) => {
-      const which = facts.all && !input.enrollments.length ? 'dersleri' : some(names(facts.tasks.map(t => t.lesson)))
+      const which = facts.all && !input.enrollments.length ? t('dersleri', 'the lessons') : some(names(facts.tasks.map(t => t.lesson)))
       return kind === 'hours'
         ? {
-            problem: `${who} ${which} toplam ${facts.needed} saat tutuyor, ama bunlara uygun yalnızca ${facts.available} saat var.`,
-            fix: facts.available === week ? 'Ders saatlerini azalt ya da haftaya saat veya gün ekle.' : 'Bu derslerin öğretmenlerinin müsait saatlerini artır.',
+            problem: t(`${who} ${which} toplam ${facts.needed} saat tutuyor, ama bunlara uygun yalnızca ${facts.available} saat var.`, `${who} ${which} take ${count(facts.needed, 'hour')} in total, but only ${facts.available} are possible for them.`),
+            fix: facts.available === week ? t('Ders saatlerini azalt ya da haftaya saat veya gün ekle.', 'Reduce the lesson hours, or add periods or days to the week.') : t('Bu derslerin öğretmenlerinin müsait saatlerini artır.', 'Add available hours for the teachers of these lessons.'),
           }
         : {
-            problem: `${who} ${which} için aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama en çok ${facts.available} tane çıkıyor.`,
-            fix: 'Uzun derslerden birini böl, örneğin 2 yerine 1+1.',
+            problem: t(`${who} ${which} için aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama en çok ${facts.available} tane çıkıyor.`, `${who} ${which} need ${count(facts.needed, 'block')} of ${facts.length} hours in a row, but there is room for only ${facts.available}.`),
+            fix: t('Uzun derslerden birini böl, örneğin 2 yerine 1+1.', 'Split one of the long lessons, for example 1+1 instead of 2.'),
           }
     })
   }
@@ -204,15 +205,15 @@ export function diagnose(input: PlanInput): Diagnosis {
         ...ofType.filter(t => !t.pinned && t.lesson.studentCount >= size),
         ...tasks.filter(t => t.pinned && ids.has(pins.get(t.lesson.id)!.roomId)),
       ].filter(t => t.pinned || input.rooms.some(r => r.type === type && r.capacity >= t.lesson.studentCount))
-      const what = `${ROOM_TYPES[type]}${rooms.length < input.rooms.filter(r => r.type === type).length ? ` (en az ${size} kişilik)` : ''}`
+      const what = `${ROOM_TYPES[type]}${rooms.length < input.rooms.filter(r => r.type === type).length ? t(` (en az ${size} kişilik)`, ` (seating at least ${size})`) : ''}`
       const found = compare(own, rooms.map(r => ({ blocked: pinnedCells(inRoom(r.id)) })), (kind, facts) => kind === 'hours'
         ? {
-            problem: `${what}: ${facts.all ? 'dersler' : some(names(facts.tasks.map(t => t.lesson)))} toplam ${facts.needed} saat istiyor, ama ${rooms.length} mekânda bunlara uygun ${facts.available} saat var.`,
-            fix: 'Bu türde bir mekân ekle ya da bazı derslerin mekân türünü değiştir.',
+            problem: t(`${what}: ${facts.all ? 'dersler' : some(names(facts.tasks.map(t => t.lesson)))} toplam ${facts.needed} saat istiyor, ama ${rooms.length} mekânda bunlara uygun ${facts.available} saat var.`, `${what}: ${facts.all ? 'the lessons' : some(names(facts.tasks.map(t => t.lesson)))} take ${count(facts.needed, 'hour')} in total, but ${count(rooms.length, 'room')} can offer only ${facts.available}.`),
+            fix: t('Bu türde bir mekân ekle ya da bazı derslerin mekân türünü değiştir.', 'Add a room of this type or change the room type of some lessons.'),
           }
         : {
-            problem: `${what}: aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama ${rooms.length} mekânda en çok ${facts.available} tane çıkıyor.`,
-            fix: 'Bu türde bir mekân ekle ya da uzun derslerden birini böl.',
+            problem: t(`${what}: aralıksız ${facts.length} saatlik ${facts.needed} boşluk gerekiyor, ama ${rooms.length} mekânda en çok ${facts.available} tane çıkıyor.`, `${what}: ${count(facts.needed, 'block')} of ${facts.length} hours in a row are needed, but ${count(rooms.length, 'room')} can offer only ${facts.available}.`),
+            fix: t('Bu türde bir mekân ekle ya da uzun derslerden birini böl.', 'Add a room of this type or split one of the long lessons.'),
           })
       if (found) break
     }
@@ -224,8 +225,8 @@ export function diagnose(input: PlanInput): Diagnosis {
       const tooMany = shortage(days, 1)
       if (tooMany) {
         once(`days ${section.id}`, {
-          problem: `“${section.name}” haftada ${tooMany.needed} ayrı gün istiyor, ama yalnızca ${tooMany.available} gün uygun.`,
-          fix: 'Kurallar sekmesinde “Aynı dersin iki oturumu aynı günde” kuralını tercih yap ya da oturumları birleştir.',
+          problem: t(`“${section.name}” haftada ${tooMany.needed} ayrı gün istiyor, ama yalnızca ${tooMany.available} gün uygun.`, `“${section.name}” needs ${count(tooMany.needed, 'separate day')} a week, but only ${tooMany.available} are possible.`),
+          fix: t('Kurallar sekmesinde “Aynı dersin iki oturumu aynı günde” kuralını tercih yap ya da oturumları birleştir.', 'Under Rules, make “Same lesson twice on one day” a preference, or combine the sessions.'),
         })
       }
     }
@@ -325,6 +326,5 @@ function slotCells(input: PlanInput, slots: Slot[]): Set<number> {
 }
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
-const lower = (text: string) => text.toLocaleLowerCase('tr')
 const lowerFirst = (text: string) => lower(text[0]) + text.slice(1)
-const some = (names: string[]) => names.length > 4 ? `${names.slice(0, 3).join(', ')} ve ${names.length - 3} ders daha` : names.join(', ')
+const some = (names: string[]) => names.length > 4 ? t(`${names.slice(0, 3).join(', ')} ve ${names.length - 3} ders daha`, `${names.slice(0, 3).join(', ')} and ${names.length - 3} more lessons`) : names.join(', ')

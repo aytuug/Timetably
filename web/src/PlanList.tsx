@@ -3,12 +3,18 @@ import { Footer, Highlights } from './About'
 import { readBackup, writeBackup, type Restored } from './backup'
 import { download } from './files'
 import { ImportButton, readExcel } from './ImportButton'
+import { language, t } from './language'
 import { errorText } from './labels'
 import { EMPTY_PLAN } from './logic'
 import { timetableOf, type Plan } from './plan'
 import { SettingsButton } from './SettingsButton'
 import { createPlan, deletePlan, listPlans } from './store'
 import type { PlanInput, Timetable } from './types'
+
+const sample = async (file: Promise<{ default: unknown }>) => {
+  const input = (await file).default as PlanInput
+  return language === 'en' ? (await import('./samples/english')).inEnglish(input) : input
+}
 
 export function PlanList() {
   const [plans, setPlans] = useState<Plan[]>()
@@ -17,7 +23,7 @@ export function PlanList() {
 
   const load = () => listPlans().then(setPlans, e => setError(errorText(e)))
   useEffect(() => {
-    document.title = 'Timetably · Ücretsiz ders programı oluşturucu'
+    document.title = t('Timetably · Ücretsiz ders programı oluşturucu', 'Timetably · Free timetable maker')
     void load()
   }, [])
 
@@ -41,7 +47,7 @@ export function PlanList() {
   }
 
   async function remove(plan: Plan) {
-    if (!confirm(`“${plan.input.name}” kalıcı olarak silinsin mi?`)) return
+    if (!confirm(t(`“${plan.input.name}” kalıcı olarak silinsin mi?`, `Delete “${plan.input.name}” for good?`))) return
     await deletePlan(plan.id).catch(e => setError(errorText(e)))
     await load()
   }
@@ -51,46 +57,45 @@ export function PlanList() {
       <header>
         <SettingsButton />
         <h1>Timetably</h1>
-        <p className="tagline">Üniversiteler ve okullar için ücretsiz ders programı oluşturucu</p>
+        <p className="tagline">{t('Üniversiteler ve okullar için ücretsiz ders programı oluşturucu', 'Free timetable maker for universities and schools')}</p>
         <p>
-          Bölümünün ya da okulunun verilerini gir, programı oluştur, elle düzelt, Excel olarak indir.
+          {t('Bölümünün ya da okulunun verilerini gir, programı oluştur, elle düzelt, Excel olarak indir.', "Enter your department's or school's data, create the timetable, adjust it by hand, download it as Excel.")}
         </p>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <section>
-        <h2>Başla</h2>
+        <h2>{t('Başla', 'Start')}</h2>
         <div className="actions">
-          <button className="primary" disabled={busy} onClick={() => open(EMPTY_PLAN)}>Yeni plan</button>
-          <ImportButton label="Excel'den al" accept=".xlsx" disabled={busy} read={readExcel} onRead={open} />
-          <ImportButton label="Yedekten aç" accept=".json" disabled={busy} read={readBackup} onRead={restore} />
-          <button onClick={async () => download('Ders Programı Şablonu', (await import('./excel/data')).templateWorkbook())}>
-            Excel şablonunu indir
+          <button className="primary" disabled={busy} onClick={() => open(EMPTY_PLAN)}>{t('Yeni plan', 'New plan')}</button>
+          <ImportButton label={t("Excel'den al", 'Import from Excel')} accept=".xlsx" disabled={busy} read={readExcel} onRead={open} />
+          <ImportButton label={t('Yedekten aç', 'Open a backup')} accept=".json" disabled={busy} read={readBackup} onRead={restore} />
+          <button onClick={async () => download(t('Ders Programı Şablonu', 'Timetable Template'), (await import('./excel/data')).templateWorkbook())}>
+            {t('Excel şablonunu indir', 'Download the Excel template')}
           </button>
         </div>
         <p className="hint">
-          Önce denemek istersen:{' '}
+          {t('Önce denemek istersen:', 'To try it out first:')}{' '}
           <button className="link" disabled={busy}
-            onClick={() => open(import('./samples/high-school.json').then(m => m.default as PlanInput))}>örnek lise</button>
-          {' ya da '}
+            onClick={() => open(sample(import('./samples/high-school.json')))}>{t('örnek lise', 'sample high school')}</button>
+          {t(' ya da ', ' or ')}
           <button className="link" disabled={busy}
-            onClick={() => open(import('./samples/university.json').then(m => m.default as PlanInput))}>örnek üniversite</button>
+            onClick={() => open(sample(import('./samples/university.json')))}>{t('örnek üniversite', 'sample university')}</button>
         </p>
       </section>
       {plans && plans.length > 0 && (
         <section>
-          <h2>Planların</h2>
+          <h2>{t('Planların', 'Your plans')}</h2>
           <ul>{plans.map(plan => <Row key={plan.id} plan={plan} onRemove={() => remove(plan)} />)}</ul>
           <div className="actions">
-            <button onClick={() => download(`Timetably yedek ${new Date().toLocaleDateString('sv')}`, writeBackup(plans), 'json')}>
-              {plans.length > 1 ? 'Hepsini yedekle' : 'Yedek indir'}
+            <button onClick={() => download(t(`Timetably yedek ${new Date().toLocaleDateString('sv')}`, `Timetably backup ${new Date().toLocaleDateString('sv')}`), writeBackup(plans), 'json')}>
+              {plans.length > 1 ? t('Hepsini yedekle', 'Back up all') : t('Yedek indir', 'Download backup')}
             </button>
           </div>
         </section>
       )}
       <Highlights />
       <p className="hint">
-        Verilerin bu bilgisayardan çıkmaz; planlar yalnızca bu tarayıcıda saklanır. Tarayıcı geçmişini ve site verilerini
-        silersen planlar da silinir, bu yüzden ara sıra yedek indir.
+        {t('Verilerin bu bilgisayardan çıkmaz; planlar yalnızca bu tarayıcıda saklanır. Tarayıcı geçmişini ve site verilerini silersen planlar da silinir, bu yüzden ara sıra yedek indir.', 'Your data never leaves this computer; plans are kept in this browser only. Clearing the browser history and site data deletes them too, so download a backup now and then.')}
       </p>
       <Footer />
     </main>
@@ -104,19 +109,19 @@ function Row({ plan, onRemove }: { plan: Plan; onRemove: () => void }) {
       <a href={`#/plan/${plan.id}`}>{plan.input.name}</a>
       <Status timetable={timetable} />
       <time dateTime={new Date(plan.updatedAt).toISOString()}>
-        {new Date(plan.updatedAt).toLocaleString('tr', { dateStyle: 'medium', timeStyle: 'short' })}
+        {new Date(plan.updatedAt).toLocaleString(t('tr', 'en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}
       </time>
-      <button className="quiet" aria-label={`${plan.input.name} planını sil`} onClick={onRemove}>Sil</button>
+      <button className="quiet" aria-label={t(`${plan.input.name} planını sil`, `Delete ${plan.input.name}`)} onClick={onRemove}>{t('Sil', 'Delete')}</button>
     </li>
   )
 }
 
 export function Status({ timetable, solving }: { timetable?: Timetable; solving?: boolean }) {
   const [kind, text] =
-    solving ? ['solving', 'Çözülüyor']
-    : !timetable ? ['draft', 'Taslak']
-    : timetable.missing ? ['bad', 'Yerleşmemiş ders var']
-    : timetable.valid ? ['solved', 'Hazır']
-    : ['bad', 'Kural ihlali var']
+    solving ? ['solving', t('Çözülüyor', 'Solving')]
+    : !timetable ? ['draft', t('Taslak', 'Draft')]
+    : timetable.missing ? ['bad', t('Yerleşmemiş ders var', 'Some lessons have no place')]
+    : timetable.valid ? ['solved', t('Hazır', 'Ready')]
+    : ['bad', t('Kural ihlali var', 'Rules broken')]
   return <span className={`status ${kind}`}>{text}</span>
 }

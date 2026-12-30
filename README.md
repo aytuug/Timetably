@@ -5,6 +5,9 @@
 Her şey tarayıcıda çalışır: sunucu, veritabanı ve üyelik yoktur. Girilen veriler bilgisayardan çıkmaz; derlenen sayfa
 tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 
+**In English:** Timetably is a free, open-source timetable maker for universities and schools. It runs entirely in the browser,
+with no server and no accounts, and is available in English and Turkish: https://aytuug.github.io/timetably/
+
 ## Neler yapar?
 
 - **Veriler:** öğretmenler ve gelemedikleri saatler, mekânlar, gruplar, dersler, tercihlerin önemi
@@ -16,6 +19,7 @@ tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
 - **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
 - **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
+- **Türkçe ve İngilizce:** dil tarayıcıya göre seçilir, ayarlardan değişir. İki dildeki Excel dosyaları da açılır; "Cümleyle yaz" yalnızca Türkçedir
 - **Telefon ve ayarlar:** telefonda gün gün görünüm; açık ve koyu görünüm, dört renk teması, üç yazı boyutu
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
 

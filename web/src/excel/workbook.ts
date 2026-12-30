@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { t } from '../language'
 
 /** Just enough of the .xlsx format for this site: a zip archive of XML files, described in ECMA-376. */
 
@@ -100,7 +101,7 @@ function sheetXml(sheet: Sheet, selected: boolean): string {
     (choices.length ? `<dataValidations count="${choices.length}">${choices.map(({ column, values }) => {
       const name = columnName(column)
       const list = Array.isArray(values) ? `"${values.join(',')}"` : `${quoted(values.sheet)}!$A$2:$A$${LAST_CHOICE_ROW}`
-      return `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Listede yok" error="Listeden bir değer seç." sqref="${name}2:${name}${LAST_CHOICE_ROW}"><formula1>${escape(list)}</formula1></dataValidation>`
+      return `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="${t('Listede yok', 'Not in the list')}" error="${t('Listeden bir değer seç.', 'Choose a value from the list.')}" sqref="${name}2:${name}${LAST_CHOICE_ROW}"><formula1>${escape(list)}</formula1></dataValidation>`
     }).join('')}</dataValidations>` : '') +
     '<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
     (sheet.landscape ? '<pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>' : '') +

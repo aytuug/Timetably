@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import type { Plugin } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 /** Has the browser itself enforce the promise that nobody's data leaves their computer: no connections at all. */
 const noConnections: Plugin = {
@@ -20,4 +21,5 @@ export default defineConfig({
   // Relative addresses, so that the site works in any folder of any host.
   base: './',
   worker: { format: 'es' },
+  test: { setupFiles: './src/test-setup.ts' },
 })

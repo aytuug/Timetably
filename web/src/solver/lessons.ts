@@ -1,4 +1,5 @@
 import type { Group, Lesson, PlanInput, Section } from '../types'
+import { t } from '../language'
 
 /** A lesson that still has to be given a place. */
 export type OpenLesson = Pick<Lesson, 'id' | 'sectionId' | 'groupIds' | 'studentCount' | 'duration'>
@@ -45,7 +46,7 @@ function groupsFromEnrollments(input: PlanInput) {
   const bySection = new Map<string, string[]>()
   for (const { sections, size } of students.values()) {
     const number = groups.length + 1
-    groups.push({ id: `G${number}`, name: `Grup ${number}`, size })
+    groups.push({ id: `G${number}`, name: t(`Grup ${number}`, `Group ${number}`), size })
     for (const id of sections) bySection.set(id, [...(bySection.get(id) ?? []), `G${number}`])
   }
   return { groups, groupIds: (s: Section) => bySection.get(s.id) ?? [] }

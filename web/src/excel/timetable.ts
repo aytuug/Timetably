@@ -1,3 +1,4 @@
+import { count, language, t } from '../language'
 import { DAYS } from '../labels'
 import { stretchesOf, time } from '../logic'
 import type { Lesson, PlanInput, Timetable } from '../types'
@@ -26,20 +27,20 @@ export function timetableWorkbook(input: PlanInput, timetable: Timetable) {
     if (!timetable.valid || timetable.missing) {
       rows.push([{
         value: timetable.missing
-          ? `DİKKAT: ${timetable.missing} dersin yeri henüz belli değil.`
-          : 'DİKKAT: Bu program zorunlu kuralların hepsine uymuyor.',
+          ? t(`DİKKAT: ${timetable.missing} dersin yeri henüz belli değil.`, `CAUTION: ${count(timetable.missing, 'lesson')} without a place yet.`)
+          : t('DİKKAT: Bu program zorunlu kuralların hepsine uymuyor.', 'CAUTION: This timetable does not follow all mandatory rules.'),
         style: 'title',
       }])
     }
     const headerRow = rows.length
-    rows.push(['Gün', 'Başlangıç', 'Bitiş', 'Ders', 'Öğretmen', 'Mekân', 'Gruplar', 'Öğrenci'].map(header))
+    rows.push([t('Gün', 'Day'), t('Başlangıç', 'Start'), t('Bitiş', 'End'), t('Ders', 'Lesson'), t('Öğretmen', 'Teacher'), t('Mekân', 'Room'), t('Gruplar', 'Groups'), t('Öğrenci', 'Students')].map(header))
     const order = (l: Lesson) => grid.days.indexOf(l.day) * 100 + l.period
-    for (const l of [...timetable.lessons].sort((a, b) => order(a) - order(b) || name(a).localeCompare(name(b), 'tr'))) {
+    for (const l of [...timetable.lessons].sort((a, b) => order(a) - order(b) || name(a).localeCompare(name(b), language))) {
       const last = Math.min(l.period + l.duration, grid.periods.length) - 1
       rows.push([DAYS[l.day], time(grid.periods[l.period].start), time(grid.periods[last].end), name(l), teacher(l), room(l),
         groupNames(l), l.studentCount].map(cell))
     }
-    return { name: 'Program', widths: [12, 11, 11, 32, 28, 24, 40, 10], rows, headerRow, filter: true, landscape: true }
+    return { name: t('Program', 'Timetable'), widths: [12, 11, 11, 32, 28, 24, 40, 10], rows, headerRow, filter: true, landscape: true }
   }
 
   /** One week per owner, each saying the two things its owner does not know. */
@@ -53,7 +54,7 @@ export function timetableWorkbook(input: PlanInput, timetable: Timetable) {
       const lessons = timetable.lessons.filter(l => ownersOf(l).includes(id))
       if (!lessons.length) continue
       if (rows.length) pageBreaks.push(rows.length - 1)
-      rows.push([{ value: ownerName, style: 'title' }], ['Saat', ...grid.days.map(d => DAYS[d])].map(header))
+      rows.push([{ value: ownerName, style: 'title' }], [t('Saat', 'Time'), ...grid.days.map(d => DAYS[d])].map(header))
       const first = rows.length
       for (const period of grid.periods) {
         heights.set(rows.length, 48)
@@ -74,8 +75,8 @@ export function timetableWorkbook(input: PlanInput, timetable: Timetable) {
 
   return writeWorkbook([
     list(),
-    weeks('Gruplar', groups, l => l.groupIds, [teacher, room]),
-    weeks('Öğretmenler', teachers, l => [teacherId(l)], [groupNames, room]),
-    weeks('Mekânlar', rooms, l => [l.roomId], [teacher, groupNames]),
+    weeks(t('Gruplar', 'Groups'), groups, l => l.groupIds, [teacher, room]),
+    weeks(t('Öğretmenler', 'Teachers'), teachers, l => [teacherId(l)], [groupNames, room]),
+    weeks(t('Mekânlar', 'Rooms'), rooms, l => [l.roomId], [teacher, groupNames]),
   ])
 }

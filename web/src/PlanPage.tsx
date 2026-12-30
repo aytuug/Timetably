@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { t } from './language'
 import { writeBackup } from './backup'
 import { DataTab } from './DataTab'
 import { diagnose, type Diagnosis } from './diagnose'
@@ -35,7 +36,7 @@ export function PlanPage({ id }: { id: string }) {
   useEffect(() => {
     saved.current = loadPlan(id).then(
       loaded => {
-        if (!loaded) setError('Bu plan bu tarayıcıda yok. Silinmiş ya da başka bir tarayıcıda oluşturulmuş olabilir.')
+        if (!loaded) setError(t('Bu plan bu tarayıcıda yok. Silinmiş ya da başka bir tarayıcıda oluşturulmuş olabilir.', 'This plan is not in this browser. It may have been deleted, or made in another browser.'))
         else {
           setPlan(loaded)
           if (!loaded.input.sections.length) setTab('data')
@@ -127,8 +128,8 @@ export function PlanPage({ id }: { id: string }) {
   if (!plan) {
     return (
       <main className="list">
-        {error ? <p className="error" role="alert">{error}</p> : <p>Yükleniyor…</p>}
-        <a href="#/">Tüm planlar</a>
+        {error ? <p className="error" role="alert">{error}</p> : <p>{t('Yükleniyor…', 'Loading…')}</p>}
+        <a href="#/">{t('Tüm planlar', 'All plans')}</a>
       </main>
     )
   }
@@ -141,20 +142,20 @@ export function PlanPage({ id }: { id: string }) {
     setDraft(undefined)
   }
   const duration = (
-    <select aria-label="Çözme süresi" value={seconds} onChange={e => setSeconds(saveSettings({ seconds: +e.target.value }).seconds)}>
+    <select aria-label={t('Çözme süresi', 'Solving time')} value={seconds} onChange={e => setSeconds(saveSettings({ seconds: +e.target.value }).seconds)}>
       {Object.entries(DURATIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>
   )
   const cannotStart = !!draft || !plan.input.sections.length
 
   const startAfresh = timetable && (
-    <button disabled={cannotStart} title={draft ? 'Önce verileri kaydet' : 'Sabit dersler dışında her şeyi yeniden dizer.'}
-      onClick={() => start(plan, false)}>Baştan oluştur</button>
+    <button disabled={cannotStart} title={draft ? t('Önce verileri kaydet', 'Save the data first') : t('Sabit dersler dışında her şeyi yeniden dizer.', 'Arranges everything anew except pinned lessons.')}
+      onClick={() => start(plan, false)}>{t('Baştan oluştur', 'Start afresh')}</button>
   )
   const toExcel = timetable && (
     <button onClick={async () =>
       download(plan.input.name, (await import('./excel/timetable')).timetableWorkbook(plan.input, timetable))}>
-      Excel indir
+      {t('Excel indir', 'Download Excel')}
     </button>
   )
 
@@ -162,35 +163,35 @@ export function PlanPage({ id }: { id: string }) {
     <div className="plan">
       <header className="bar">
         <a href="#/" onClick={e => {
-          if (draft && !confirm('Kaydedilmemiş değişiklikler silinsin mi?')) e.preventDefault()
-        }}>{phone ? '‹ Planlar' : 'Tüm planlar'}</a>
+          if (draft && !confirm(t('Kaydedilmemiş değişiklikler silinsin mi?', 'Discard unsaved changes?'))) e.preventDefault()
+        }}>{phone ? t('‹ Planlar', '‹ Plans') : t('Tüm planlar', 'All plans')}</a>
         <h1>{plan.input.name}</h1>
         <Status timetable={timetable} solving={solving} />
         <nav>
-          <button aria-current={tab === 'timetable'} onClick={() => setTab('timetable')}>Program</button>
-          <button aria-current={tab === 'data'} onClick={() => setTab('data')}>Veriler{draft && ' •'}</button>
+          <button aria-current={tab === 'timetable'} onClick={() => setTab('timetable')}>{t('Program', 'Timetable')}</button>
+          <button aria-current={tab === 'data'} onClick={() => setTab('data')}>{t('Veriler', 'Data')}{draft && ' •'}</button>
         </nav>
         <SettingsButton />
         {!(phone && draft) && <div className="actions toolbar">
           {solving ? (
             <>
               <Countdown since={solvingSince} seconds={seconds} />
-              <button onClick={() => finish.current?.()}>Durdur</button>
+              <button onClick={() => finish.current?.()}>{t('Durdur', 'Stop')}</button>
             </>
           ) : (
             <>
-              {past.length > 0 && !draft && <button onClick={undo}>Geri al</button>}
+              {past.length > 0 && !draft && <button onClick={undo}>{t('Geri al', 'Undo')}</button>}
               {!phone && duration}
               {!phone && startAfresh}
               <button className="primary" disabled={cannotStart}
-                title={draft ? 'Önce verileri kaydet' : timetable && 'Olabildiğince az dersi taşıyarak düzeltir.'}
+                title={draft ? t('Önce verileri kaydet', 'Save the data first') : timetable && t('Olabildiğince az dersi taşıyarak düzeltir.', 'Repairs it by moving as few lessons as possible.')}
                 onClick={() => start(plan, !!timetable)}>
-                {timetable ? 'Az değiştirerek iyileştir' : 'Program oluştur'}
+                {timetable ? t('Az değiştirerek iyileştir', 'Improve with few changes') : t('Program oluştur', 'Create timetable')}
               </button>
               {!phone && toExcel}
               {phone && (
                 <More>
-                  <label className="field">Çözme süresi{duration}</label>
+                  <label className="field">{t('Çözme süresi', 'Solving time')}{duration}</label>
                   {startAfresh}
                   {toExcel}
                 </More>
@@ -205,17 +206,17 @@ export function PlanPage({ id }: { id: string }) {
       {tab === 'data' ? (
         <>
           <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving} guided={!timetable}
-            onBackup={() => download(`${plan.input.name} - Yedek`, writeBackup([plan]), 'json')} />
+            onBackup={() => download(t(`${plan.input.name} - Yedek`, `${plan.input.name} - Backup`), writeBackup([plan]), 'json')} />
           {draft && (
             <div className="savebar">
               {problems.length > 0 && (
                 <ul>
                   {problems.slice(0, 4).map(p => <li key={p}>{p}</li>)}
-                  {problems.length > 4 && <li>ve {problems.length - 4} eksik daha</li>}
+                  {problems.length > 4 && <li>{t(`ve ${problems.length - 4} eksik daha`, `and ${problems.length - 4} more`)}</li>}
                 </ul>
               )}
-              <button onClick={() => setDraft(undefined)}>Vazgeç</button>
-              <button className="primary" disabled={solving || problems.length > 0} onClick={saveDraft}>Kaydet</button>
+              <button onClick={() => setDraft(undefined)}>{t('Vazgeç', 'Cancel')}</button>
+              <button className="primary" disabled={solving || problems.length > 0} onClick={saveDraft}>{t('Kaydet', 'Save')}</button>
             </div>
           )}
         </>
@@ -224,9 +225,9 @@ export function PlanPage({ id }: { id: string }) {
           onMove={(place, pinned) => commit(plan, withMove(plan, place, pinned))} />
       ) : (
         <p className="empty">
-          {solving ? 'İlk program hazırlanıyor…' : plan.input.sections.length
-            ? 'Henüz program yok. “Program oluştur” ile başla.'
-            : 'Önce Veriler sekmesinden öğretmen, mekân, grup ve ders ekle.'}
+          {solving ? t('İlk program hazırlanıyor…', 'Preparing the first timetable…') : plan.input.sections.length
+            ? t('Henüz program yok. “Program oluştur” ile başla.', 'No timetable yet. Begin with “Create timetable”.')
+            : t('Önce Veriler sekmesinden öğretmen, mekân, grup ve ders ekle.', 'First add teachers, rooms, groups and lessons on the Data tab.')}
         </p>
       )}
     </div>
@@ -249,7 +250,7 @@ function More({ children }: { children: ReactNode }) {
   }, [])
   return (
     <details ref={menu} className="more">
-      <summary>Diğer</summary>
+      <summary>{t('Diğer', 'More')}</summary>
       <div onClick={e => (e.target as Element).closest('button') && menu.current?.removeAttribute('open')}>{children}</div>
     </details>
   )
@@ -259,11 +260,11 @@ const SHOWN = 6
 
 function Obstacles({ diagnosis: { obstacles } }: { diagnosis: Diagnosis }) {
   return (
-    <section className="obstacles" aria-label="Neden çözüm yok?">
-      <h2>Bu verilerle kurallara tam uyan bir program yok</h2>
+    <section className="obstacles" aria-label={t('Neden çözüm yok?', 'Why is there no solution?')}>
+      <h2>{t('Bu verilerle kurallara tam uyan bir program yok', 'No timetable can follow all the rules with this data')}</h2>
       <ul>
         {obstacles.slice(0, SHOWN).map(o => <li key={o.problem}>{o.problem} <span>{o.fix}</span></li>)}
-        {obstacles.length > SHOWN && <li>ve {obstacles.length - SHOWN} neden daha</li>}
+        {obstacles.length > SHOWN && <li>{t(`ve ${obstacles.length - SHOWN} neden daha`, `and ${obstacles.length - SHOWN} more reasons`)}</li>}
       </ul>
     </section>
   )
@@ -279,7 +280,7 @@ function Countdown({ since, seconds }: { since: number; seconds: number }) {
   return (
     <label className="countdown">
       <progress max={seconds * 1000} value={now - since} />
-      {left >= 60 ? `${Math.ceil(left / 60)} dk` : `${left} sn`} kaldı
+      {t(`${left >= 60 ? `${Math.ceil(left / 60)} dk` : `${left} sn`} kaldı`, `${left >= 60 ? `${Math.ceil(left / 60)} min` : `${left} s`} left`)}
     </label>
   )
 }

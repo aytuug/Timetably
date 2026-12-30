@@ -1,4 +1,5 @@
 import { FileError } from './files'
+import { t } from './language'
 import { ADJUSTABLE_RULES, ALL_DAYS, ROOM_TYPES } from './labels'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, type Plan } from './plan'
@@ -20,17 +21,17 @@ export function readBackup(data: Uint8Array): Restored[] {
   try {
     file = JSON.parse(new TextDecoder().decode(data))
   } catch {
-    throw new FileError(['Bu bir Timetably yedeği değil.'])
+    throw new FileError([t('Bu bir Timetably yedeği değil.', 'This is not a Timetably backup.')])
   }
-  if (file?.format !== FORMAT) throw new FileError(['Bu bir Timetably yedeği değil.'])
-  if (file.version !== VERSION) throw new FileError(['Bu yedek sitenin daha yeni bir sürümüyle alınmış. Sayfayı yenileyip tekrar dene.'])
+  if (file?.format !== FORMAT) throw new FileError([t('Bu bir Timetably yedeği değil.', 'This is not a Timetably backup.')])
+  if (file.version !== VERSION) throw new FileError([t('Bu yedek sitenin daha yeni bir sürümüyle alınmış. Sayfayı yenileyip tekrar dene.', 'This backup was made with a newer version of the site. Reload the page and try again.')])
   try {
     return list(file.plans, plan => {
       const input = readInput(plan.input)
       return { input, lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]) }
     })
   } catch (e) {
-    if (e instanceof Damaged) throw new FileError(['Yedek dosyası bozulmuş ya da elle değiştirilmiş.'])
+    if (e instanceof Damaged) throw new FileError([t('Yedek dosyası bozulmuş ya da elle değiştirilmiş.', 'The backup file is damaged or was changed by hand.')])
     throw e
   }
 }

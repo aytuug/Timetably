@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react'
+import { count, t } from './language'
 import { createPortal, flushSync } from 'react-dom'
 import { DAYS } from './labels'
 import { stretchesOf, time } from './logic'
@@ -32,17 +33,17 @@ export function PrintButton({ input, timetable, owner, owners, all, lessonsOf, l
 
   return (
     <>
-      <button onClick={() => dialog.current!.showModal()}>Yazdır / PDF</button>
-      <dialog ref={dialog} className="settings" aria-label="Yazdır ya da PDF olarak kaydet" onClick={e => {
+      <button onClick={() => dialog.current!.showModal()}>{t('Yazdır / PDF', 'Print / PDF')}</button>
+      <dialog ref={dialog} className="settings" aria-label={t('Yazdır ya da PDF olarak kaydet', 'Print or save as PDF')} onClick={e => {
         if (e.target === dialog.current) dialog.current.close()
       }}>
         <div>
-          <h2>Yazdır ya da PDF olarak kaydet</h2>
-          {(!timetable.valid || timetable.missing > 0) && <p className="warning">Bu program henüz bütün zorunlu kurallara uymuyor.</p>}
-          {shown && <button className="primary" onClick={() => print([shown])}>Yalnızca {shown[1]}</button>}
-          <button onClick={() => print(busy)}>{all} ({busy.length} sayfa)</button>
-          <p className="hint">PDF için açılan pencerede yazıcı yerine “PDF olarak kaydet”i seç.</p>
-          <button className="quiet" onClick={() => dialog.current!.close()}>Vazgeç</button>
+          <h2>{t('Yazdır ya da PDF olarak kaydet', 'Print or save as PDF')}</h2>
+          {(!timetable.valid || timetable.missing > 0) && <p className="warning">{t('Bu program henüz bütün zorunlu kurallara uymuyor.', 'This timetable does not follow all mandatory rules yet.')}</p>}
+          {shown && <button className="primary" onClick={() => print([shown])}>{t(`Yalnızca ${shown[1]}`, `Only ${shown[1]}`)}</button>}
+          <button onClick={() => print(busy)}>{t(`${all} (${busy.length} sayfa)`, `${all} (${count(busy.length, 'page')})`)}</button>
+          <p className="hint">{t('PDF için açılan pencerede yazıcı yerine “PDF olarak kaydet”i seç.', 'For a PDF, choose “Save as PDF” instead of a printer in the window that opens.')}</p>
+          <button className="quiet" onClick={() => dialog.current!.close()}>{t('Vazgeç', 'Cancel')}</button>
         </div>
       </dialog>
       {pages.length > 0 && createPortal(
