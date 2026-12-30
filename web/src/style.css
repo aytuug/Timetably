@@ -197,6 +197,8 @@ textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px 
 .settings { width: min(26rem, calc(100vw - 2rem)); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
 .settings::backdrop { background: rgb(0 0 0 / 0.45); }
 .settings > div { display: grid; gap: 1.1rem; padding: 1.25rem; }
+.settings .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; align-items: end; }
+.settings .dates input { width: 100%; min-width: 0; }
 .settings legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .choices label { display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.8rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
@@ -265,7 +267,8 @@ textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px 
   .more summary::-webkit-details-marker { display: none; }
   .more > div { position: absolute; right: 0; bottom: calc(100% + 0.9rem); width: 15rem; display: grid; gap: 0.6rem; padding: 0.9rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
 
-  .chooser { display: grid; gap: 0.6rem; }
+  .chooser { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .chooser > :is([role='group'], select) { grid-column: 1 / -1; }
   .chooser [role='group'] button { flex: 1; }
   .days { display: flex; gap: 0.3rem; margin-bottom: 0.6rem; }
   .days button { flex: 1; min-width: 0; padding: 0.35rem 0; }

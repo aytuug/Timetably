@@ -20,6 +20,7 @@ with no server and no accounts, and is available in English and Turkish: https:/
 - **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
 - **Sınavlar:** aynı verilerle vize, final ya da ortak sınav programı. Tarih, oturum ve salonları ayarlar; öğrencinin iki sınavını çakıştırmaz, günlük sınırı aşmaz, büyük sınavları salonlara böler, gözetmenlik görevlerini eşit dağıtır. Excel ve PDF olarak alınır
 - **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
+- **Takvime ekle:** ders ve sınav programı, kişi başına bir takvim dosyası (.ics) olarak iner; telefon ve Google Takvim açar
 - **Türkçe ve İngilizce:** dil tarayıcıya göre seçilir, ayarlardan değişir. İki dildeki Excel dosyaları da açılır; "Cümleyle yaz" yalnızca Türkçedir
 - **Telefon ve ayarlar:** telefonda gün gün görünüm; açık ve koyu görünüm, dört renk teması, üç yazı boyutu
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa

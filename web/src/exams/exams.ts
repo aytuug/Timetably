@@ -50,14 +50,14 @@ export type ExamPlan = {
 export const NO_INVIGILATION: Invigilation = { perRoom: 0, own: 'any', hours: true, closedTeacherIds: [] }
 export const MOST_DAYS = 62
 const DAY = 24 * 60 * 60 * 1000
-const dateOf = (iso: string) => new Date(`${iso}T12:00:00Z`)
-const isoOf = (date: Date) => date.toISOString().slice(0, 10)
+export const dateOf = (iso: string) => new Date(`${iso}T12:00:00Z`)
+export const isoOf = (date: Date) => date.toISOString().slice(0, 10)
 export const isWeekend = (iso: string) => dateOf(iso).getUTCDay() % 6 === 0
 
-/** Every day from one to the other, at most MOST_DAYS of them. */
-export function daysBetween(from: string, to: string): string[] {
+/** Every day from one to the other, up to a limit. */
+export function daysBetween(from: string, to: string, most = MOST_DAYS): string[] {
   const days: string[] = []
-  for (let time = dateOf(from).getTime(); time <= dateOf(to).getTime() && days.length < MOST_DAYS; time += DAY) days.push(isoOf(new Date(time)))
+  for (let time = dateOf(from).getTime(); time <= dateOf(to).getTime() && days.length < most; time += DAY) days.push(isoOf(new Date(time)))
   return days
 }
 
@@ -86,7 +86,7 @@ export function newExamPlan(input: PlanInput, today = new Date()): ExamPlan {
 }
 
 export const slotKey = ({ date, session }: Pick<ExamPlace, 'date' | 'session'>) => `${date} ${session}`
-const WEEK: Day[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
+export const WEEK: Day[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
 
 /** The teachers who can watch over exams in each session. */
 export function staffAt(input: PlanInput, plan: ExamPlan): Map<string, string[]> {

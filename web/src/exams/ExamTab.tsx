@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { examEvents } from '../calendar'
+import { CalendarButton } from '../CalendarButton'
 import { Cell, Rows } from '../DataTab'
 import { count, lower, t } from '../language'
 import { hue, newId, time } from '../logic'
@@ -341,6 +343,11 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
           <PrintButton valid={report.valid} owner={who} owners={who === 'all' ? [everything, ...printable] : printable}
             all={who === 'all' ? t('Hepsi ve her grup ayrı', 'All, and each group separately') : all}
             page={(id, name) => <Agenda key={id} {...{ input, plan, name }} roomNames={p => roomNames(p, id, true)} places={plan.places.filter(p => belongs(id, p))} sittings={byId} />} />
+          <CalendarButton weekly={false} valid={report.valid} plan={input.name} owner={who} owners={who === 'all' ? [everything, ...printable] : printable}
+            all={who === 'all' ? t('Hepsi ve her grup ayrı', 'All, and each group separately') : all}
+            events={id => examEvents(plan, plan.places.filter(p => belongs(id, p)), id[0] === 'i' ? 'duty' : 'exam', p => ({
+              title: `${id[0] === 'i' ? t('Gözetmenlik', 'Invigilation') : t('Sınav', 'Exam')}: ${byId.get(p.examId)!.name}`, place: roomNames(p, id), notes: '',
+            }))} />
         </div>
         <div className="scroll">
           <table className={`calendar ${draggedId ? 'dragging' : ''}`}>
