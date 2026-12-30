@@ -20,6 +20,10 @@ export function examWorkbook(input: PlanInput, plan: ExamPlan) {
   const WHEN = [t('Tarih', 'Date'), t('Başlangıç', 'Start'), t('Bitiş', 'End')]
   const [EXAM, ROOMS, STUDENTS] = [t('Sınav', 'Exam'), t('Salonlar', 'Rooms'), t('Öğrenci', 'Students')]
 
+  const duties = plan.invigilation?.perRoom ? plan.duties ?? [] : []
+  const watching = (p: ExamPlace, roomId: string) => duties.filter(d => d.examId === p.examId && d.roomId === roomId).map(d => teachers.get(d.teacherId)).join(', ')
+  const WATCH = t('Gözetmenler', 'Invigilators')
+
   const caution: Cell[][] = report.valid ? [] : [[{
     value: report.missing
       ? t(`DİKKAT: ${report.missing} sınavın yeri henüz belli değil.`, `CAUTION: ${count(report.missing, 'exam')} without a place yet.`)
@@ -28,14 +32,15 @@ export function examWorkbook(input: PlanInput, plan: ExamPlan) {
   }]]
   const list: Sheet = {
     name: t('Sınavlar', 'Exams'),
-    widths: [26, 11, 11, 36, 10, 44, 44],
+    widths: [26, 11, 11, 36, 10, 44, 44, ...(duties.length ? [60] : [])],
     rows: [
       ...caution,
-      [...WHEN, EXAM, STUDENTS, ROOMS, t('Öğretmenler', 'Teachers')].map(header),
+      [...WHEN, EXAM, STUDENTS, ROOMS, t('Öğretmenler', 'Teachers'), ...(duties.length ? [WATCH] : [])].map(header),
       ...places.map(p => {
         const exam = byId.get(p.examId)!
         const names = new Set(exam.sectionIds.map(id => teachers.get(sections.get(id)!.teacherId)))
-        return [...when(p), exam.name, exam.students, rooms(p), [...names].join(', ')].map(cell)
+        return [...when(p), exam.name, exam.students, rooms(p), [...names].join(', '),
+          ...(duties.length ? [p.roomIds.map(id => `${roomNames.get(id)}: ${watching(p, id)}`).join('; ')] : [])].map(cell)
       }),
     ],
     headerRow: caution.length,
@@ -43,21 +48,24 @@ export function examWorkbook(input: PlanInput, plan: ExamPlan) {
     landscape: true,
   }
 
-  function pages(name: string, owners: [string, string][], own: (id: string, p: ExamPlace) => boolean, last: string, lastOf: (p: ExamPlace) => string | number): Sheet {
+  function pages(name: string, owners: [string, string][], own: (id: string, p: ExamPlace) => boolean, last: string[], lastOf: (p: ExamPlace, id: string) => (string | number)[]): Sheet {
     const rows: Cell[][] = []
     const pageBreaks: number[] = []
     for (const [id, ownerName] of owners) {
       const theirs = places.filter(p => own(id, p))
       if (!theirs.length) continue
       if (rows.length) pageBreaks.push(rows.length - 1)
-      rows.push([{ value: ownerName, style: 'title' }], [...WHEN, EXAM, last].map(header),
-        ...theirs.map(p => [...when(p), byId.get(p.examId)!.name, lastOf(p)].map(cell)), [])
+      rows.push([{ value: ownerName, style: 'title' }], [...WHEN, EXAM, ...last].map(header),
+        ...theirs.map(p => [...when(p), byId.get(p.examId)!.name, ...lastOf(p, id)].map(cell)), [])
     }
-    return { name, widths: [26, 11, 11, 40, 44], rows, pageBreaks, landscape: true }
+    return { name, widths: [26, 11, 11, 40, ...(last.length > 1 ? [12] : []), 44], rows, pageBreaks, landscape: true }
   }
   return writeWorkbook([
     list,
-    pages(t('Gruplar', 'Groups'), groups.map(g => [g.id, g.name]), (id, p) => byId.get(p.examId)!.groupIds.includes(id), ROOMS, rooms),
-    pages(t('Salonlar', 'Rooms'), [...roomNames], (id, p) => p.roomIds.includes(id), STUDENTS, p => byId.get(p.examId)!.students),
+    pages(t('Gruplar', 'Groups'), groups.map(g => [g.id, g.name]), (id, p) => byId.get(p.examId)!.groupIds.includes(id), [ROOMS], p => [rooms(p)]),
+    pages(t('Salonlar', 'Rooms'), [...roomNames], (id, p) => p.roomIds.includes(id),
+      duties.length ? [STUDENTS, WATCH] : [STUDENTS], (p, id) => [byId.get(p.examId)!.students, ...(duties.length ? [watching(p, id)] : [])]),
+    ...(duties.length ? [pages(WATCH, [...teachers], (id, p) => duties.some(d => d.teacherId === id && d.examId === p.examId), [t('Salon', 'Room')],
+      (p, id) => [duties.filter(d => d.teacherId === id && d.examId === p.examId).map(d => roomNames.get(d.roomId)).join(', ')])] : []),
   ])
 }

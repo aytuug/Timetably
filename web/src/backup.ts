@@ -115,6 +115,17 @@ function readExams(raw: Json): ExamPlan {
       }
     }),
   }
+  if (raw.invigilation !== undefined) {
+    const { perRoom, own, hours, closedTeacherIds } = raw.invigilation as Json
+    check((own === 'any' || own === 'prefer' || own === 'avoid') && typeof hours === 'boolean')
+    plan.invigilation = { perRoom: whole(perRoom, 0, 5), own, hours, closedTeacherIds: list(closedTeacherIds, text) }
+  }
+  if (raw.duties !== undefined) {
+    plan.duties = list(raw.duties, d => {
+      check(typeof d.pinned === 'boolean')
+      return { examId: text(d.examId), roomId: text(d.roomId), teacherId: text(d.teacherId), pinned: d.pinned }
+    })
+  }
   check(plan.sessions.length <= MOST_PERIODS && plan.dates.length <= MOST_DAYS)
   check(new Set(plan.exams.map(e => e.id)).size === plan.exams.length)
   check(new Set(plan.places.map(p => p.examId)).size === plan.places.length)

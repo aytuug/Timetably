@@ -1,7 +1,7 @@
 import { count, t } from '../language'
-import { newId } from '../logic'
+import { newId, time } from '../logic'
 import { lessonsOf } from '../solver/lessons'
-import type { Group, Period, PlanInput } from '../types'
+import type { Day, Group, Period, PlanInput } from '../types'
 
 /** An exam timetable for the same students, lessons and rooms as the weekly one. */
 
@@ -18,6 +18,17 @@ export type ExamPlace = {
   /** Stays when the timetable is improved. */
   pinned: boolean
 }
+/** Who watches over an exam, room by room. */
+export type Duty = { examId: string; roomId: string; teacherId: string; /** Chosen by hand. */ pinned: boolean }
+export type Invigilation = {
+  /** None at all if zero. */
+  perRoom: number
+  /** Whether teachers watch over the exams of their own lessons. */
+  own: 'any' | 'prefer' | 'avoid'
+  /** Heed the hours in which teachers are not available in a normal week. */
+  hours: boolean
+  closedTeacherIds: string[]
+}
 export type ExamPlan = {
   from: string
   to: string
@@ -31,8 +42,12 @@ export type ExamPlan = {
   perDay: number
   exams: Exam[]
   places: ExamPlace[]
+  /** Plans from before there were invigilators have neither of these. */
+  invigilation?: Invigilation
+  duties?: Duty[]
 }
 
+export const NO_INVIGILATION: Invigilation = { perRoom: 0, own: 'any', hours: true, closedTeacherIds: [] }
 export const MOST_DAYS = 62
 const DAY = 24 * 60 * 60 * 1000
 const dateOf = (iso: string) => new Date(`${iso}T12:00:00Z`)
@@ -65,7 +80,24 @@ export function newExamPlan(input: PlanInput, today = new Date()): ExamPlan {
     perDay: 2,
     exams: input.sections.map(s => ({ id: newId(), name: s.name, sectionIds: [s.id] })),
     places: [],
+    invigilation: { ...NO_INVIGILATION, perRoom: 1 },
+    duties: [],
   }
+}
+
+export const slotKey = ({ date, session }: Pick<ExamPlace, 'date' | 'session'>) => `${date} ${session}`
+const WEEK: Day[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
+
+/** The teachers who can watch over exams in each session. */
+export function staffAt(input: PlanInput, plan: ExamPlan): Map<string, string[]> {
+  const { closedTeacherIds, hours } = plan.invigilation ?? NO_INVIGILATION
+  const teachers = input.teachers.filter(x => !closedTeacherIds.includes(x.id))
+  return new Map(plan.dates.flatMap(date => plan.sessions.map(({ start, end }, session) => {
+    const day = WEEK[dateOf(date).getUTCDay()]
+    const during = new Set(input.grid.periods.flatMap((p, i) => (time(p.start) < time(end) && time(start) < time(p.end) ? [i] : [])))
+    const free = teachers.filter(x => !hours || !x.unavailable.some(s => s.day === day && during.has(s.period)))
+    return [slotKey({ date, session }), free.map(x => x.id)] as const
+  })))
 }
 
 /** Drops what refers to deleted lessons, rooms, days or sessions. */
@@ -78,9 +110,12 @@ export function tidyExams(input: PlanInput, plan: ExamPlan): ExamPlan {
     sectionIds: e.sectionIds.filter(id => sections.has(id) && !taken.has(id) && taken.add(id)),
   })).filter(e => e.sectionIds.length)
   const examIds = new Set(exams.map(e => e.id))
+  const teachers = new Set(input.teachers.map(x => x.id))
   return {
     ...plan,
     exams,
+    ...(plan.invigilation && { invigilation: { ...plan.invigilation, closedTeacherIds: plan.invigilation.closedTeacherIds.filter(id => teachers.has(id)) } }),
+    ...(plan.duties && { duties: plan.duties.filter(d => examIds.has(d.examId) && rooms.has(d.roomId) && teachers.has(d.teacherId)) }),
     closedRoomIds: plan.closedRoomIds.filter(id => rooms.has(id)),
     places: plan.places
       .filter(p => examIds.has(p.examId) && plan.dates.includes(p.date) && p.session < plan.sessions.length)
@@ -173,11 +208,13 @@ export function withPlace(input: PlanInput, plan: ExamPlan, place: Omit<ExamPlac
   return { ...plan, places: [...others, { ...place, roomIds }] }
 }
 
-export type ExamRule = 'clash' | 'day' | 'room' | 'seats'
+export type ExamRule = 'clash' | 'day' | 'room' | 'seats' | 'duty' | 'twice'
 export const EXAM_RULES: Record<ExamRule, string> = {
   clash: t('Öğrencilerin aynı anda iki sınavı var', 'Students have two exams at once'),
   day: t('Öğrencilerin günlük sınav sınırı aşılıyor', 'Students have too many exams in a day'),
   room: t('Salonda aynı anda iki sınav var', 'Two exams in the same room at once'),
+  duty: t('Salonda gözetmen eksik', 'Room without enough invigilators'),
+  twice: t('Gözetmen aynı anda iki yerde', 'Invigilator in two places at once'),
   seats: t('Salonlarda yeterince yer yok', 'Not enough seats in the rooms'),
 }
 export type ExamViolation = { rule: ExamRule; examIds: string[]; detail: string }
@@ -232,6 +269,22 @@ export function checkExams(input: PlanInput, plan: ExamPlan): ExamReport {
     const { students, name } = byId.get(a.examId)!
     if (!a.roomIds.length || students > seats) report('seats', [a], t(`“${name}”: ${students} öğrenci, ${seats} yer`, `“${name}”: ${count(students, 'student')}, ${count(seats, 'seat')}`))
   })
+  if (plan.invigilation?.perRoom) {
+    const teachers = new Map(input.teachers.map(x => [x.id, x.name]))
+    const duties = plan.duties ?? []
+    for (const p of plan.places) {
+      for (const roomId of p.roomIds) {
+        const here = duties.filter(d => d.examId === p.examId && d.roomId === roomId).length
+        if (here < plan.invigilation.perRoom) report('duty', [p], `${rooms.get(roomId)!.name}, ${dateText(p.date, 'short')} ${time(plan.sessions[p.session].start)}`)
+      }
+    }
+    for (const teacherId of new Set(duties.map(d => d.teacherId))) {
+      const own = plan.places.flatMap(p => duties.filter(d => d.teacherId === teacherId && d.examId === p.examId && p.roomIds.includes(d.roomId)).map(() => p))
+      own.forEach((a, i) => own.slice(i + 1).forEach(b => {
+        if (slotKey(a) === slotKey(b)) report('twice', [a, b], `${teachers.get(teacherId)}: ${names([a, b])}`)
+      }))
+    }
+  }
   const missing = plan.exams.length - plan.places.length
   return { valid: !missing && !violations.length, missing, violations, sameDay, backToBack }
 }
@@ -265,6 +318,18 @@ export function examObstacles(input: PlanInput, plan: ExamPlan): { problem: stri
     // Even with the largest rooms, an exam takes up at least so many of them.
     const fewest = (students: number) => takeRooms([...rooms].map(r => ({ ...r, seats: rooms.at(-1)!.seats })), students).roomIds.length
     const needed = sittings.reduce((sum, s) => sum + fewest(s.students), 0)
+    const perRoom = plan.invigilation?.perRoom ?? 0
+    const staff = [...staffAt(input, plan).values()].map(ids => ids.length)
+    const onDuty = staff.reduce((sum, n) => sum + n, 0)
+    const crowd = Math.max(...sittings.map(s => fewest(s.students))) * perRoom
+    if (perRoom && (needed * perRoom > onDuty || crowd > Math.max(...staff))) {
+      obstacles.push({
+        problem: needed * perRoom > onDuty
+          ? t(`Sınavlar için en az ${needed * perRoom} gözetmenlik görevi gerekiyor, ama öğretmenlerin saatleri en çok ${onDuty} göreve yetiyor.`, `The exams need at least ${needed * perRoom} invigilator duties, but the hours of the teachers allow only ${onDuty}.`)
+          : t(`En kalabalık sınav aynı anda ${crowd} gözetmen istiyor, ama hiçbir oturumda ${Math.max(...staff)} kişiden fazlası müsait değil.`, `The largest exam needs ${crowd} invigilators at once, but no session has more than ${Math.max(...staff)} available.`),
+        fix: t('Salon başına gözetmeni azalt, daha çok öğretmen seç ya da gün ekle.', 'Reduce invigilators per room, choose more teachers, or add days.'),
+      })
+    }
     if (needed > rooms.length * slots) {
       obstacles.push({
         problem: t(`Sınavlar için en az ${needed} salon gerekiyor, ama ${slots} oturumda toplam ${rooms.length * slots} salon var.`, `The exams take up at least ${needed} rooms, but ${count(slots, 'session')} offer only ${rooms.length * slots}.`),

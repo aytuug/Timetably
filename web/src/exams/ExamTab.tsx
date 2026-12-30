@@ -5,19 +5,22 @@ import { hue, newId, time } from '../logic'
 import { usePhone } from '../media'
 import { PrintButton } from '../Print'
 import type { Period, PlanInput } from '../types'
+import { withDuties } from './duties'
 import {
-  checkExams, dateText, daysBetween, EXAM_RULES, examObstacles, examProblem, isWeekend, missingForExams, MOST_DAYS, newExamPlan, seatsIn,
-  tidyExams, withPlace, withSection, withSharedExams, type ExamPlace, type ExamPlan, type ExamReport, type Sitting,
+  checkExams, dateText, daysBetween, EXAM_RULES, examObstacles, examProblem, isWeekend, missingForExams, MOST_DAYS, newExamPlan, NO_INVIGILATION, seatsIn, slotKey, staffAt,
+  tidyExams, withPlace, withSection, withSharedExams, type Duty, type ExamPlace, type ExamPlan, type ExamReport, type Invigilation, type Sitting,
 } from './exams'
 
-type Props = { input: PlanInput; plan: ExamPlan; locked: boolean; onChange: (plan: ExamPlan) => void }
+type Props = { input: PlanInput; plan: ExamPlan; locked: boolean; onChange: (plan: ExamPlan, afresh?: boolean) => void }
 
 const PARTS = { calendar: t('Takvim', 'Calendar'), list: t('Sınav listesi', 'List of exams'), setup: t('Tarih ve salonlar', 'Dates and rooms') }
 
 /** Exams for the lessons of the plan. Changes here are saved at once; undoing is what the button at the top is for. */
 export function ExamTab({ plan, report, ...rest }: Omit<Props, 'plan'> & { plan?: ExamPlan; report?: ExamReport }) {
   const [part, setPart] = useState<keyof typeof PARTS>(plan?.places.length ? 'calendar' : 'setup')
-  const { input, locked, onChange } = rest
+  const { input, locked } = rest
+  /** Whatever changes, every room gets its invigilators, and as few as possible of them change. */
+  const onChange = (next: ExamPlan, afresh = false) => rest.onChange(withDuties(input, next, afresh))
   // Whoever starts a run wants to see what comes of it.
   useEffect(() => {
     if (locked) setPart('calendar')
@@ -33,7 +36,7 @@ export function ExamTab({ plan, report, ...rest }: Omit<Props, 'plan'> & { plan?
       </div>
     )
   }
-  const props = { ...rest, plan }
+  const props = { ...rest, onChange, plan }
   const obstacles = examObstacles(input, plan)
   const todo = missingForExams(plan, input)
   return (
@@ -90,6 +93,8 @@ function Setup({ input, plan, onChange }: Props) {
     set({ from, to: days.at(-1)!, dates: days.filter(d => (before.has(d) ? plan.dates.includes(d) : !isWeekend(d))) })
   }
   const setSession = (i: number, patch: Partial<Period>) => set({ sessions: plan.sessions.map((s, j) => (i === j ? { ...s, ...patch } : s)) })
+  const invigilation = plan.invigilation ?? NO_INVIGILATION
+  const setInvigilation = (patch: Partial<Invigilation>) => set({ invigilation: { ...invigilation, ...patch } })
   const open = input.rooms.filter(r => !plan.closedRoomIds.includes(r.id))
   return (
     <>
@@ -152,6 +157,44 @@ function Setup({ input, plan, onChange }: Props) {
           </label>
         ))}
       </div>
+      <h2>{t('Gözetmenler', 'Invigilators')}</h2>
+      <p className="hint">{t('Görevler öğretmenlere olabildiğince eşit dağıtılır. Bir gözetmeni değiştirmek için takvimde sınava tıkla.', 'Duties are shared among the teachers as evenly as possible. To change an invigilator, click the exam in the calendar.')}</p>
+      <div className="limits">
+        <label className="field">{t('Her salonda', 'In every room')}
+          <select value={invigilation.perRoom} onChange={e => setInvigilation({ perRoom: +e.target.value })}>
+            <option value={0}>{t('Gözetmen atama', 'Assign nobody')}</option>
+            {[1, 2, 3].map(n => <option key={n} value={n}>{t(`${n} gözetmen`, count(n, 'invigilator'))}</option>)}
+          </select>
+        </label>
+        {invigilation.perRoom > 0 && (
+          <label className="field">{t('Dersin kendi öğretmeni', 'Teachers of the lesson itself')}
+            <select value={invigilation.own} onChange={e => setInvigilation({ own: e.target.value as Invigilation['own'] })}>
+              <option value="any">{t('Fark etmez', 'No matter')}</option>
+              <option value="prefer">{t('Kendi sınavında görev alsın', 'Watch over their own exam')}</option>
+              <option value="avoid">{t('Mümkünse kendi sınavında olmasın', 'Not at their own exam, if possible')}</option>
+            </select>
+          </label>
+        )}
+      </div>
+      {invigilation.perRoom > 0 && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={invigilation.hours} onChange={e => setInvigilation({ hours: e.target.checked })} />
+            {t('Öğretmenin gelemediği saatlere görev yazma', 'No duties in hours when a teacher is unavailable')}
+          </label>
+          <p className="hint">{t('Görev almayacak öğretmenlerin işaretini kaldır.', 'Untick teachers who should have no duties.')}</p>
+          <div className="checks">
+            {input.teachers.map(x => (
+              <label key={x.id} className="check">
+                <input type="checkbox" checked={!invigilation.closedTeacherIds.includes(x.id)} onChange={e => setInvigilation({
+                  closedTeacherIds: e.target.checked ? invigilation.closedTeacherIds.filter(id => id !== x.id) : [...invigilation.closedTeacherIds, x.id],
+                })} />
+                {x.name}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -160,13 +203,16 @@ function List({ input, plan, onChange }: Props) {
   const { sittings } = useMemo(() => examProblem(input, plan), [input, plan])
   const [choosing, setChoosing] = useState<string>()
   const names = new Map(input.sections.map(s => [s.id, s.name]))
+  const groups = new Map(input.groups.map(g => [g.id, g]))
   const examined = new Set(plan.exams.flatMap(e => e.sectionIds))
   const left = input.sections.filter(s => !examined.has(s.id))
   const shared = withSharedExams(plan)
   const columns = [t('Sınav', 'Exam'), t('Dersler', 'Lessons'), t('Öğrenci', 'Students')]
   return (
     <>
-      <p className="hint">{t('Sınavı olmayan dersleri listeden sil. Aynı sınava giren dersleri tek sınavda birleştir.', 'Delete lessons without an exam from the list. Combine lessons that take the same exam into one.')}</p>
+      <p className="hint">{t('Sınavı olmayan dersleri listeden sil. Aynı sınava giren dersleri tek sınavda birleştir.', 'Delete lessons without an exam from the list. Combine lessons that take the same exam into one.')} {input.enrollments.length
+        ? t('Öğrenci sayısı, derslere kayıtlı öğrencilerden hesaplanır.', 'The number of students follows from the enrollments.')
+        : t('Öğrenci sayısı, Veriler sekmesinde o derse giren grupların toplamıdır.', 'The number of students is the sum of the groups that attend the lesson, as entered on the Data tab.')}</p>
       <div className="actions">
         {shared.exams.length < plan.exams.length && (
           <button onClick={() => onChange(shared)}>{t('Şubelere ortak sınav yap', 'Share exams between parallel classes')} ({plan.exams.length} → {shared.exams.length})</button>
@@ -194,7 +240,11 @@ function List({ input, plan, onChange }: Props) {
                 {choosing === exam.id && <Lessons {...{ input, plan, onChange, exam }} />}
               </details>
             </Cell>
-            <Cell label={columns[2]}><span>{exam.students}</span></Cell>
+            <Cell label={columns[2]}>
+              <span>{exam.students}</span>
+              {!input.enrollments.length && exam.groupIds.length > 1 && <span className="sum"> = {exam.groupIds.map(id => `${groups.get(id)!.name} (${groups.get(id)!.size})`).join(' + ')}</span>}
+              {!exam.students && <span className="warning"> {t('Bu derse giren grup yok.', 'No group attends this lesson.')}</span>}
+            </Cell>
           </>
         )}
       </Rows>
@@ -231,12 +281,16 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
   const rooms = new Map(input.rooms.map(r => [r.id, r]))
   const troubled = new Set(report.violations.flatMap(v => v.examIds))
 
-  // Whose exams to show: "g" for a group, "t" for a teacher, "r" for a room, then the id.
+  const duties = plan.invigilation?.perRoom ? plan.duties ?? [] : []
+  const teacherNames = new Map(input.teachers.map(x => [x.id, x.name]))
+
+  // Whose exams to show: "g" for a group, "t" for a teacher, "r" for a room, "i" for an invigilator, then the id.
   const teachersOf = (s: Sitting) => new Set(input.sections.filter(x => s.sectionIds.includes(x.id)).map(x => x.teacherId))
   const belongs = (who: string, p: ExamPlace) => {
     const [kind, id] = [who[0], who.slice(1)]
     if (who === 'all') return true
     if (kind === 'r') return p.roomIds.includes(id)
+    if (kind === 'i') return duties.some(d => d.teacherId === id && d.examId === p.examId)
     return kind === 'g' ? byId.get(p.examId)!.groupIds.includes(id) : teachersOf(byId.get(p.examId)!).has(id)
   }
   const owners: [label: string, all: string, list: [string, string][]][] = [
@@ -244,12 +298,21 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
     [t('Öğretmenler', 'Teachers'), t('Bütün öğretmenler', 'All teachers'), input.teachers.map(x => [`t${x.id}`, x.name])],
     [t('Salonlar', 'Rooms'), t('Bütün salonlar', 'All rooms'), input.rooms.map(r => [`r${r.id}`, r.name])],
   ]
+  if (duties.length) owners.push([t('Gözetmenler', 'Invigilators'), t('Bütün gözetmenler', 'All invigilators'), input.teachers.map(x => [`i${x.id}`, x.name])])
   const everything: [string, string] = ['all', t('Bütün sınavlar', 'All exams')]
   const who = [everything, ...owners.flatMap(o => o[2])].some(([id]) => id === filter) ? filter : 'all'
   const [, all, family] = owners.find(o => o[2].some(([id]) => id === who)) ?? owners[0]
   const printable = family.filter(([id]) => plan.places.some(p => belongs(id, p)))
   const visible = plan.places.filter(p => belongs(who, p))
-  const roomNames = (p: ExamPlace) => p.roomIds.map(id => rooms.get(id)!.name).join(', ') || t('Salon yok', 'No room')
+  /** The rooms that matter to whoever it is; the names of invigilators are not for students. */
+  const roomNames = (p: ExamPlace, whose = who, staff = false) => {
+    const [kind, id] = [whose[0], whose.slice(1)]
+    const theirs = kind === 'i' ? duties.filter(d => d.teacherId === id && d.examId === p.examId).map(d => d.roomId) : kind === 'r' ? [id] : p.roomIds
+    return theirs.map(roomId => {
+      const watching = staff && (whose === 'all' || kind === 'r') ? duties.filter(d => d.examId === p.examId && d.roomId === roomId).map(d => teacherNames.get(d.teacherId)) : []
+      return `${rooms.get(roomId)!.name}${watching.length ? ` (${watching.join(', ')})` : ''}`
+    }).join(', ') || t('Salon yok', 'No room')
+  }
 
   const students = groups.reduce((sum, g) => sum + g.size, 0)
   const perStudent = (n: number) => {
@@ -277,7 +340,7 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
           </select>
           <PrintButton valid={report.valid} owner={who} owners={who === 'all' ? [everything, ...printable] : printable}
             all={who === 'all' ? t('Hepsi ve her grup ayrı', 'All, and each group separately') : all}
-            page={(id, name) => <Agenda key={id} {...{ input, plan, name, roomNames }} places={plan.places.filter(p => belongs(id, p))} sittings={byId} />} />
+            page={(id, name) => <Agenda key={id} {...{ input, plan, name }} roomNames={p => roomNames(p, id, true)} places={plan.places.filter(p => belongs(id, p))} sittings={byId} />} />
         </div>
         <div className="scroll">
           <table className={`calendar ${draggedId ? 'dragging' : ''}`}>
@@ -352,8 +415,27 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
           <p className="hint">{t('Öğrenci başına ortalama; küçük olan daha iyidir.', 'Average per student; fewer is better.')}</p>
           {!selected && <p className="hint">{phone ? t('Taşımak için sınava dokun.', 'Tap an exam to move it.') : t('Taşımak için bir sınavı sürükle ya da üzerine tıkla.', 'Drag an exam to move it, or click it.')} {t('Taşınan sınav sabitlenir.', 'A moved exam is pinned.')}</p>}
         </section>
+        {duties.length > 0 && <Shares {...{ input, plan, locked, onChange }} duties={duties} onShow={id => setFilter(`i${id}`)} />}
       </aside>
     </div>
+  )
+}
+
+/** How many duties everybody has. */
+function Shares({ input, plan, duties, locked, onChange, onShow }: Props & { duties: Duty[]; onShow: (teacherId: string) => void }) {
+  const shares = input.teachers.filter(x => !plan.invigilation!.closedTeacherIds.includes(x.id) || duties.some(d => d.teacherId === x.id))
+    .map(x => ({ ...x, duties: duties.filter(d => d.teacherId === x.id).length })).sort((a, b) => b.duties - a.duties)
+  return (
+    <section className="quality" aria-label={t('Gözetmenlik görevleri', 'Invigilator duties')}>
+      <h2>{t('Gözetmenlik görevleri', 'Invigilator duties')}</h2>
+      <div className="shares">
+        <table>
+          <tbody>{shares.map(x => <tr key={x.id}><th scope="row"><button className="link" onClick={() => onShow(x.id)}>{x.name}</button></th><td>{x.duties}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <button disabled={locked} title={t('Elle seçtiklerin dışında bütün görevleri yeniden ve eşit dağıtır.', 'Hands out all duties anew and evenly, except those you chose by hand.')}
+        onClick={() => onChange(plan, true)}>{t('Görevleri baştan dağıt', 'Hand out duties afresh')}</button>
+    </section>
   )
 }
 
@@ -367,7 +449,7 @@ function troubles(input: PlanInput, plan: ExamPlan, examId: string): Set<string>
   for (const date of plan.dates) {
     const near = plan.places.filter(p => p.date === date || p.examId === examId)
     plan.sessions.forEach((_, session) => {
-      const tried = withPlace(input, { ...plan, places: near }, { examId, date, session, pinned: true })
+      const tried = withPlace(input, { ...plan, invigilation: undefined, places: near }, { examId, date, session, pinned: true })
       const places = tried.places.filter(p => related.has(p.examId))
       if (checkExams(input, { ...tried, places }).violations.some(v => v.examIds.includes(examId))) found.add(`${date} ${session}`)
     })
@@ -385,6 +467,11 @@ function Details({ input, plan, place, exam, locked, troubleAt, onChange, move, 
   const taken = new Set(plan.places.filter(p => p !== place && p.date === place.date && p.session === place.session).flatMap(p => p.roomIds))
   const seats = place.roomIds.reduce((sum, id) => sum + seatsIn(plan, input.rooms.find(r => r.id === id)!.capacity), 0)
   const rooms = input.rooms.filter(r => !plan.closedRoomIds.includes(r.id) || place.roomIds.includes(r.id))
+  const perRoom = plan.invigilation?.perRoom ?? 0
+  const duties = plan.duties ?? []
+  const now = new Set(plan.places.filter(p => slotKey(p) === slotKey(place)).map(p => p.examId))
+  const onDuty = new Set(duties.filter(d => now.has(d.examId)).map(d => d.teacherId))
+  const staff = new Set(staffAt(input, plan).get(slotKey(place)))
   const names: ReactNode = exam.sectionIds.map(id => input.sections.find(s => s.id === id)!.name).join(', ')
   return (
     <section className="details" aria-label={t('Seçili sınav', 'Selected exam')}>
@@ -424,6 +511,30 @@ function Details({ input, plan, place, exam, locked, troubleAt, onChange, move, 
           ))}
         </div>
       </fieldset>
+      {perRoom > 0 && place.roomIds.length > 0 && (
+        <div className="invigilators">
+          <h3>{t('Gözetmenler', 'Invigilators')}</h3>
+          {place.roomIds.flatMap(roomId => {
+            const room = input.rooms.find(r => r.id === roomId)!.name
+            const here = duties.filter(d => d.examId === exam.id && d.roomId === roomId)
+            return Array.from({ length: perRoom }, (_, i) => (
+              <label key={`${roomId} ${i}`}>
+                {room}
+                <select disabled={locked} value={here[i]?.teacherId ?? ''} onChange={e => onChange({
+                  ...plan, duties: [...duties.filter(d => d !== here[i]), { examId: exam.id, roomId, teacherId: e.target.value, pinned: true }],
+                })}>
+                  <option value="" disabled>{t('Kimse yok', 'Nobody')}</option>
+                  {input.teachers.map(x => (
+                    <option key={x.id} value={x.id} disabled={onDuty.has(x.id) && here[i]?.teacherId !== x.id}>
+                      {x.name}{onDuty.has(x.id) && here[i]?.teacherId !== x.id ? t(' (görevli)', ' (on duty)') : staff.has(x.id) ? '' : t(' (gelemiyor)', ' (unavailable)')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))
+          })}
+        </div>
+      )}
       <label className="check">
         <input type="checkbox" disabled={locked} checked={place.pinned} onChange={e => onChange(withPlace(input, plan, { ...place, pinned: e.target.checked }))} />
         {t('Sabit: yeniden çözünce yerinde kalsın', 'Pinned: keep in place when solving again')}

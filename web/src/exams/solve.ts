@@ -1,6 +1,6 @@
 import { randomNumbers } from '../solver/solve'
 import type { PlanInput } from '../types'
-import { examProblem, seatsIn, takeRooms, type ExamPlace, type ExamPlan, type Seats } from './exams'
+import { examProblem, seatsIn, staffAt, takeRooms, type ExamPlace, type ExamPlan, type Seats } from './exams'
 
 export type ExamResult = { places: ExamPlace[]; cost: number }
 type Options = {
@@ -106,6 +106,8 @@ export class Search {
   private readonly pinned: Map<number, ExamPlace>
   /** Pinned exams whose rooms are large enough. The others keep their time but get new rooms. */
   private readonly settled: Set<number>
+  /** How many rooms can be watched over in each slot. */
+  private readonly watched: number[]
   /** Where the exams were before a repair. */
   private readonly before: Int32Array
 
@@ -130,6 +132,8 @@ export class Search {
     const index = new Map(sittings.map((s, i) => [s.id, i]))
     const slotOf = (p: ExamPlace) => plan.dates.indexOf(p.date) * this.sessions + p.session
     this.pinned = new Map(plan.places.filter(p => p.pinned).map(p => [index.get(p.examId)!, p]))
+    const perRoom = plan.invigilation?.perRoom ?? 0
+    this.watched = [...staffAt(input, plan).values()].map(ids => (perRoom ? Math.floor(ids.length / perRoom) : Infinity))
     const seats = new Map(input.rooms.map(r => [r.id, seatsIn(plan, r.capacity)]))
     this.settled = new Set([...this.pinned].filter(([i, p]) =>
       p.roomIds.length && p.roomIds.reduce((sum, id) => sum + seats.get(id)!, 0) >= this.students[i]).map(([i]) => i))
@@ -204,8 +208,13 @@ export class Search {
 
   private costOfRooms(slot: number): number {
     let cost = 0
-    for (const { standing } of this.seat(this.inSlot[slot])) if (standing > 0) cost += HARD + standing
-    return cost
+    let used = 0
+    for (const i of this.inSlot[slot]) if (this.settled.has(i)) used += this.pinned.get(i)!.roomIds.length
+    for (const { standing, roomIds } of this.seat(this.inSlot[slot])) {
+      if (standing > 0) cost += HARD + standing
+      used += roomIds.length
+    }
+    return cost + Math.max(0, used - this.watched[slot]) * HARD
   }
 
   /** Hands out the rooms of one session, to the largest exams first. */

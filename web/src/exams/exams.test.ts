@@ -5,6 +5,7 @@ import university from '../samples/university.json'
 import { randomNumbers } from '../solver/solve'
 import type { PlanInput } from '../types'
 import { checkExams, daysBetween, examObstacles, examProblem, missingForExams, newExamPlan, tidyExams, withPlace, withSection, withSharedExams, type ExamPlan } from './exams'
+import { withDuties } from './duties'
 import { Search, solveExams } from './solve'
 
 const TODAY = new Date('2026-12-30T10:00:00Z')
@@ -20,7 +21,7 @@ describe.each(samples)('%s', (_, input, plan) => {
     expect(missingForExams(plan, input)).toEqual([])
     expect(examObstacles(input, plan)).toEqual([])
     const { places } = solveExams(input, plan, { milliseconds: 2500, repair: false })
-    const solved = { ...plan, places }
+    const solved = withDuties(input, { ...plan, places }, true)
     expect(checkExams(input, solved)).toMatchObject({ valid: true, missing: 0, violations: [] })
 
     // Put one exam on top of another of the same students, for good.
@@ -29,7 +30,7 @@ describe.each(samples)('%s', (_, input, plan) => {
     const there = places.find(p => p.examId === b.id)!
     const moved = withPlace(input, solved, { examId: a.id, date: there.date, session: there.session, pinned: true })
     expect(checkExams(input, moved).violations.map(v => v.rule)).toContain('clash')
-    const repaired = { ...moved, places: solveExams(input, moved, { milliseconds: 2000, repair: true }).places }
+    const repaired = withDuties(input, { ...moved, places: solveExams(input, moved, { milliseconds: 2000, repair: true }).places })
     expect(checkExams(input, repaired).valid).toBe(true)
     expect(repaired.places.find(p => p.examId === a.id)).toMatchObject({ date: there.date, session: there.session, pinned: true })
     const changed = repaired.places.filter(p => {
@@ -46,7 +47,7 @@ describe.each(samples)('%s', (_, input, plan) => {
     for (let round = 0; round < 800; round++) {
       cost += search.move(Math.floor(random() * plan.exams.length), Math.floor(random() * search.slots))
       expect(cost).toBe(search.cost())
-      if (round % 40 === 0) expect(checkExams(input, { ...plan, places: search.placesOf(search.slot) }).valid).toBe(cost < 2 ** 32)
+      if (round % 40 === 0) expect(checkExams(input, withDuties(input, { ...plan, places: search.placesOf(search.slot) })).valid).toBe(cost < 2 ** 32)
     }
   })
 })
@@ -60,7 +61,7 @@ const small: PlanInput = {
   groups: [{ id: 'A', name: '9-A', size: 20 }, { id: 'B', name: '9-B', size: 25 }],
   sections: [section('9-A Matematik', ['A']), section('9-B Matematik', ['B']), section('9-A Fizik', ['A']), section('Koro', ['A', 'B'])],
 }
-const plan = { ...newExamPlan(small, TODAY), exams: small.sections.map(s => ({ id: s.id, name: s.name, sectionIds: [s.id] })) }
+const plan: ExamPlan = { ...newExamPlan(small, TODAY), invigilation: undefined, exams: small.sections.map(s => ({ id: s.id, name: s.name, sectionIds: [s.id] })) }
 const at = (examId: string, session: number, ...roomIds: string[]) => ({ examId, date: plan.dates[0], session, roomIds, pinned: false })
 
 test('begins on a Monday two weeks from now and leaves weekends out', () => {
@@ -113,4 +114,54 @@ test('leftovers of deleted things are dropped', () => {
   expect(tidy.exams.map(e => e.id)).toEqual(['9-A Matematik', '9-B Matematik'])
   expect(tidy.places).toEqual([at('9-A Matematik', 0, 'S')])
   expect(tidy.closedRoomIds).toEqual([])
+})
+
+describe('invigilators', () => {
+  const input = school
+  const base = withSharedExams(newExamPlan(input, TODAY))
+  const solved = { ...base, places: solveExams(input, base, { milliseconds: 1500, repair: false }).places }
+  const loads = (p: ExamPlan) => input.teachers.map(x => p.duties!.filter(d => d.teacherId === x.id).length)
+  const ownDuties = (p: ExamPlan) => p.duties!.filter(d => p.exams.find(e => e.id === d.examId)!.sectionIds.some(id => input.sections.find(s => s.id === id)!.teacherId === d.teacherId)).length
+  const using = (patch: object) => withDuties(input, { ...solved, invigilation: { ...base.invigilation!, ...patch } }, true)
+
+  test('everyone gets the same number of duties, give or take one', () => {
+    const plan = using({})
+    expect(checkExams(input, plan)).toMatchObject({ valid: true })
+    expect(Math.max(...loads(plan)) - Math.min(...loads(plan))).toBeLessThanOrEqual(1)
+  })
+
+  test('nobody is on duty when they cannot come, unless that is not to count', () => {
+    const away = { ...input, teachers: input.teachers.map((x, i) => (i < 4 ? { ...x, unavailable: input.grid.periods.map((_, period) => ({ day: 'MONDAY' as const, period })) } : x)) }
+    const mondays = (p: ExamPlan) => p.duties!.filter(d => away.teachers.slice(0, 4).some(x => x.id === d.teacherId)
+      && new Date(p.places.find(x => x.examId === d.examId)!.date).getUTCDay() === 1).length
+    expect(mondays(withDuties(away, solved, true))).toBe(0)
+    expect(mondays(withDuties(away, { ...solved, invigilation: { ...base.invigilation!, hours: false } }, true))).toBeGreaterThan(0)
+    const resting = using({ closedTeacherIds: [input.teachers[0].id] })
+    expect(loads(resting)[0]).toBe(0)
+  })
+
+  test('own exams can be preferred or avoided', () => {
+    expect(ownDuties(using({ own: 'avoid' }))).toBe(0)
+    expect(ownDuties(using({ own: 'prefer' }))).toBeGreaterThan(ownDuties(using({})))
+  })
+
+  test('small changes leave other duties alone, and choices by hand stay', () => {
+    const plan = using({})
+    const [first] = plan.duties!
+    const other = input.teachers.find(x => !plan.duties!.some(d => d.teacherId === x.id && plan.places.some(p => p.examId === d.examId
+      && p.date === plan.places.find(q => q.examId === first.examId)!.date)))!
+    const chosen = { ...first, teacherId: other.id, pinned: true }
+    const changed = withDuties(input, { ...plan, duties: [chosen, ...plan.duties!.slice(1)] })
+    expect(changed.duties!.length).toBe(plan.duties!.length)
+    expect(changed.duties!.filter(d => !plan.duties!.some(o => JSON.stringify(o) === JSON.stringify(d)))).toEqual([chosen])
+    expect(withDuties(input, changed, true).duties).toContainEqual(chosen)
+  })
+
+  test('reports rooms that nobody watches, and people in two places', () => {
+    const rules = (p: ExamPlan) => new Set(checkExams(input, p).violations.map(v => v.rule))
+    expect([...rules({ ...solved, duties: [] })]).toEqual(['duty'])
+    const plan = using({})
+    expect(rules({ ...plan, duties: plan.duties!.map(d => ({ ...d, teacherId: input.teachers[0].id })) })).toContain('twice')
+    expect(examObstacles(input, { ...base, invigilation: { ...base.invigilation!, closedTeacherIds: input.teachers.slice(3).map(x => x.id) } })).toHaveLength(1)
+  })
 })

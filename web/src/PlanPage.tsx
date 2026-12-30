@@ -5,6 +5,7 @@ import { DataTab } from './DataTab'
 import { diagnose, type Diagnosis } from './diagnose'
 import { download } from './files'
 import { checkExams, missingForExams, tidyExams } from './exams/exams'
+import { withDuties } from './exams/duties'
 import { ExamTab } from './exams/ExamTab'
 import { errorText } from './labels'
 import { missing, withoutLeftovers } from './logic'
@@ -120,7 +121,7 @@ export function PlanPage({ id }: { id: string }) {
       },
     }
     const stop = tab === 'exams'
-      ? startSolvingExams({ ...common, plan: before.exams!, repair, onBetter: ({ places }) => show({ ...before, exams: { ...before.exams!, places } }) })
+      ? startSolvingExams({ ...common, plan: before.exams!, repair, onBetter: ({ places }) => show({ ...before, exams: withDuties(before.input, { ...before.exams!, places }, !repair) }) })
       : startSolving({ ...common, current: repair ? before.lessons : undefined, onBetter: ({ lessons }) => show({ ...before, lessons }) })
     finish.current = () => {
       finish.current = undefined
@@ -143,7 +144,7 @@ export function PlanPage({ id }: { id: string }) {
   const saveDraft = () => {
     // Pins are set on the timetable, possibly after this draft was begun.
     const input = withoutLeftovers({ ...draft!, name: draft!.name.trim(), pins: plan.input.pins })
-    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons), ...(plan.exams && { exams: tidyExams(input, plan.exams) }) })
+    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons), ...(plan.exams && { exams: withDuties(input, tidyExams(input, plan.exams)) }) })
     setDraft(undefined)
   }
   const duration = (
