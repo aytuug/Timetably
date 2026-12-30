@@ -4,7 +4,7 @@ import highSchool from '../samples/high-school.json'
 import university from '../samples/university.json'
 import { randomNumbers } from '../solver/solve'
 import type { PlanInput } from '../types'
-import { checkExams, daysBetween, examObstacles, examProblem, missingForExams, newExamPlan, tidyExams, withPlace, withSection, withSharedExams, type ExamPlan } from './exams'
+import { checkExams, daysBetween, examObstacles, examProblem, missingForExams, newExamPlan, slotKey, tidyExams, withPlace, withSection, withSharedExams, type ExamPlan } from './exams'
 import { withDuties } from './duties'
 import { Search, solveExams } from './solve'
 
@@ -29,8 +29,10 @@ describe.each(samples)('%s', (_, input, plan) => {
 
     // Put one exam on top of another of the same students, for good.
     const { sittings } = examProblem(input, plan)
-    const [a, b] = [sittings[0], sittings.slice(1).find(s => s.groupIds.some(g => sittings[0].groupIds.includes(g)))!]
-    const there = places.find(p => p.examId === b.id)!
+    const a = sittings[0]
+    const others = new Set(sittings.slice(1).filter(s => s.groupIds.some(g => a.groupIds.includes(g))).map(s => s.id))
+    // Not in the last session: a long exam that is pinned there ends too late whatever else is moved.
+    const there = places.find(p => others.has(p.examId) && p.session < plan.sessions.length - 1)!
     const moved = withPlace(input, solved, { examId: a.id, date: there.date, session: there.session, pinned: true })
     expect(checkExams(input, moved).violations.map(v => v.rule)).toContain('clash')
     const repaired = withDuties(input, { ...moved, places: solveExams(input, moved, { milliseconds: 2000, repair: true }).places })
@@ -134,6 +136,13 @@ test('leftovers of deleted things are dropped', () => {
   expect(tidy.closedRoomIds).toEqual([])
 })
 
+test('a long exam pinned to the last session cannot be repaired, and the check says why', () => {
+  const base = withMinutes(withSharedExams({ ...newExamPlan(school, TODAY), perDay: 3 }))
+  const pinned = withPlace(school, base, { examId: base.exams[0].id, date: base.dates[0], session: 3, pinned: true })
+  const { places } = solveExams(school, pinned, { milliseconds: 1500, repair: true })
+  expect(checkExams(school, withDuties(school, { ...pinned, places })).violations.map(v => v.rule)).toEqual(['late'])
+})
+
 test('nobody watches over a long exam and another one at the same time', () => {
   const base = withMinutes(withSharedExams({ ...newExamPlan(school, TODAY), perDay: 3 }))
   const solved = withDuties(school, { ...base, places: solveExams(school, base, { milliseconds: 2000, repair: false }).places }, true)
@@ -157,9 +166,9 @@ describe('invigilators', () => {
   })
 
   test('nobody is on duty when they cannot come, unless that is not to count', () => {
-    const away = { ...input, teachers: input.teachers.map((x, i) => (i < 4 ? { ...x, unavailable: input.grid.periods.map((_, period) => ({ day: 'MONDAY' as const, period })) } : x)) }
-    const mondays = (p: ExamPlan) => p.duties!.filter(d => away.teachers.slice(0, 4).some(x => x.id === d.teacherId)
-      && new Date(p.places.find(x => x.examId === d.examId)!.date).getUTCDay() === 1).length
+    const away = { ...input, teachers: input.teachers.map(x => ({ ...x, unavailable: input.grid.periods.map((_, period) => ({ day: 'MONDAY' as const, period })) })) }
+    const mondays = (p: ExamPlan) => p.duties!.filter(d => new Date(p.places.find(x => x.examId === d.examId)!.date).getUTCDay() === 1).length
+    // Nobody can come on Mondays, so each duty then is one that ignores this.
     expect(mondays(withDuties(away, solved, true))).toBe(0)
     expect(mondays(withDuties(away, { ...solved, invigilation: { ...base.invigilation!, hours: false } }, true))).toBeGreaterThan(0)
     const resting = using({ closedTeacherIds: [input.teachers[0].id] })
@@ -174,8 +183,8 @@ describe('invigilators', () => {
   test('small changes leave other duties alone, and choices by hand stay', () => {
     const plan = using({})
     const [first] = plan.duties!
-    const other = input.teachers.find(x => !plan.duties!.some(d => d.teacherId === x.id && plan.places.some(p => p.examId === d.examId
-      && p.date === plan.places.find(q => q.examId === first.examId)!.date)))!
+    const slotOf = (examId: string) => slotKey(plan.places.find(p => p.examId === examId)!)
+    const other = input.teachers.find(x => !plan.duties!.some(d => d.teacherId === x.id && slotOf(d.examId) === slotOf(first.examId)))!
     const chosen = { ...first, teacherId: other.id, pinned: true }
     const changed = withDuties(input, { ...plan, duties: [chosen, ...plan.duties!.slice(1)] })
     expect(changed.duties!.length).toBe(plan.duties!.length)
