@@ -1,3 +1,4 @@
+import { MOST_DAYS, tidyExams, type ExamPlan } from './exams/exams'
 import { FileError } from './files'
 import { t } from './language'
 import { ADJUSTABLE_RULES, ALL_DAYS, ROOM_TYPES } from './labels'
@@ -10,10 +11,10 @@ import type { Day, Lesson, PlanInput, RoomType } from './types'
 const FORMAT = 'timetably'
 const VERSION = 1
 
-export type Restored = Pick<Plan, 'input' | 'lessons'>
+export type Restored = Pick<Plan, 'input' | 'lessons' | 'exams'>
 
 export const writeBackup = (plans: Restored[]) =>
-  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons }) => ({ input, lessons })) })
+  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons, exams }) => ({ input, lessons, exams })) })
 
 /** Takes nothing in the file for granted: anything odd in a stored plan would break the page each time it is opened. */
 export function readBackup(data: Uint8Array): Restored[] {
@@ -28,7 +29,11 @@ export function readBackup(data: Uint8Array): Restored[] {
   try {
     return list(file.plans, plan => {
       const input = readInput(plan.input)
-      return { input, lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]) }
+      return {
+        input,
+        lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]),
+        ...(plan.exams !== undefined && { exams: tidyExams(input, readExams(plan.exams)) }),
+      }
     })
   } catch (e) {
     if (e instanceof Damaged) throw new FileError([t('Yedek dosyası bozulmuş ya da elle değiştirilmiş.', 'The backup file is damaged or was changed by hand.')])
@@ -84,6 +89,36 @@ const optional = (key: string, value: unknown, min: number, max: number) =>
 function readLimits(raw: Json) {
   check(raw && typeof raw === 'object')
   return { ...optional('teacherHours', raw.teacherHours, 1, MOST_PERIODS), ...optional('groupHours', raw.groupHours, 1, MOST_PERIODS) }
+}
+
+function date(value: unknown): string {
+  check(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)))
+  return value
+}
+
+function readExams(raw: Json): ExamPlan {
+  check(raw && typeof raw === 'object')
+  const plan: ExamPlan = {
+    from: date(raw.from),
+    to: date(raw.to),
+    dates: [...new Set(list(raw.dates, date))].sort(),
+    sessions: list(raw.sessions, s => ({ start: text(s.start), end: text(s.end) })),
+    closedRoomIds: list(raw.closedRoomIds, text),
+    seating: whole(raw.seating, 1, 100),
+    perDay: whole(raw.perDay, 1, MOST_PERIODS),
+    exams: list(raw.exams, e => ({ id: text(e.id), name: text(e.name), sectionIds: list(e.sectionIds, text) })),
+    places: list(raw.places, p => {
+      check(typeof p.pinned === 'boolean')
+      return {
+        examId: text(p.examId), date: date(p.date), session: whole(p.session, 0, MOST_PERIODS),
+        roomIds: [...new Set(list(p.roomIds, text))], pinned: p.pinned,
+      }
+    }),
+  }
+  check(plan.sessions.length <= MOST_PERIODS && plan.dates.length <= MOST_DAYS)
+  check(new Set(plan.exams.map(e => e.id)).size === plan.exams.length)
+  check(new Set(plan.places.map(p => p.examId)).size === plan.places.length)
+  return plan
 }
 
 function readInput(raw: Json): PlanInput {

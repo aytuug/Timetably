@@ -4,6 +4,8 @@ import { writeBackup } from './backup'
 import { DataTab } from './DataTab'
 import { diagnose, type Diagnosis } from './diagnose'
 import { download } from './files'
+import { checkExams, missingForExams, tidyExams } from './exams/exams'
+import { ExamTab } from './exams/ExamTab'
 import { errorText } from './labels'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, timetableOf, withMove, type Plan } from './plan'
@@ -11,7 +13,7 @@ import { Status } from './PlanList'
 import { usePhone } from './media'
 import { DURATIONS, loadSettings, saveSettings } from './settings'
 import { SettingsButton } from './SettingsButton'
-import { startSolving } from './solver/run'
+import { startSolving, startSolvingExams } from './solver/run'
 import { ChangedElsewhereError, loadPlan, savePlan } from './store'
 import { TimetableTab } from './TimetableTab'
 import type { PlanInput } from './types'
@@ -23,7 +25,7 @@ export function PlanPage({ id }: { id: string }) {
   /** Unsaved changes to the input; kept here so that they survive switching tabs. */
   const [draft, setDraft] = useState<PlanInput>()
   const [past, setPast] = useState<Plan[]>([])
-  const [tab, setTab] = useState<'timetable' | 'data'>('timetable')
+  const [tab, setTab] = useState<'timetable' | 'data' | 'exams'>('timetable')
   const [seconds, setSeconds] = useState(() => loadSettings().seconds)
   const [error, setError] = useState<string>()
   const [solvingSince, setSolvingSince] = useState<number>()
@@ -53,6 +55,7 @@ export function PlanPage({ id }: { id: string }) {
 
   const timetable = useMemo(() => plan && timetableOf(plan), [plan])
   const input = plan?.input
+  const examReport = useMemo(() => plan?.exams?.places.length ? checkExams(plan.input, plan.exams) : undefined, [plan])
   const diagnosis = useMemo(() => input && diagnose(input), [input])
   const solving = solvingSince !== undefined
 
@@ -100,23 +103,25 @@ export function PlanPage({ id }: { id: string }) {
 
   function start(before: Plan, repair: boolean) {
     setError(undefined)
-    setTab('timetable')
+    if (tab === 'data') setTab('timetable')
     setSolvingSince(Date.now())
     let found: Plan | undefined
-    const stop = startSolving({
+    const show = (better: Plan) => {
+      found = better
+      setPlan(better)
+    }
+    const common = {
       input: before.input,
-      current: repair ? before.lessons : undefined,
       milliseconds: seconds * 1000,
-      onBetter: lessons => {
-        found = { ...before, lessons }
-        setPlan(found)
-      },
       onDone: () => finish.current?.(),
-      onError: e => {
+      onError: (e: unknown) => {
         finish.current?.()
         setError(errorText(e, before.input))
       },
-    })
+    }
+    const stop = tab === 'exams'
+      ? startSolvingExams({ ...common, plan: before.exams!, repair, onBetter: ({ places }) => show({ ...before, exams: { ...before.exams!, places } }) })
+      : startSolving({ ...common, current: repair ? before.lessons : undefined, onBetter: ({ lessons }) => show({ ...before, lessons }) })
     finish.current = () => {
       finish.current = undefined
       stop()
@@ -138,7 +143,7 @@ export function PlanPage({ id }: { id: string }) {
   const saveDraft = () => {
     // Pins are set on the timetable, possibly after this draft was begun.
     const input = withoutLeftovers({ ...draft!, name: draft!.name.trim(), pins: plan.input.pins })
-    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons) })
+    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons), ...(plan.exams && { exams: tidyExams(input, plan.exams) }) })
     setDraft(undefined)
   }
   const duration = (
@@ -146,15 +151,19 @@ export function PlanPage({ id }: { id: string }) {
       {Object.entries(DURATIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>
   )
-  const cannotStart = !!draft || !plan.input.sections.length
+  const onExams = tab === 'exams'
+  const cannotStart = !!draft || (onExams ? !plan.exams || missingForExams(plan.exams, plan.input).length > 0 : !plan.input.sections.length)
+  /** Whether there already is what the buttons are about. */
+  const started = onExams ? examReport : timetable
 
-  const startAfresh = timetable && (
-    <button disabled={cannotStart} title={draft ? t('Önce verileri kaydet', 'Save the data first') : t('Sabit dersler dışında her şeyi yeniden dizer.', 'Arranges everything anew except pinned lessons.')}
+  const startAfresh = started && (
+    <button disabled={cannotStart} title={draft ? t('Önce verileri kaydet', 'Save the data first') : t('Sabitlenenler dışında her şeyi yeniden dizer.', 'Arranges everything anew except what is pinned.')}
       onClick={() => start(plan, false)}>{t('Baştan oluştur', 'Start afresh')}</button>
   )
-  const toExcel = timetable && (
-    <button onClick={async () =>
-      download(plan.input.name, (await import('./excel/timetable')).timetableWorkbook(plan.input, timetable))}>
+  const toExcel = started && (
+    <button onClick={async () => onExams
+      ? download(t(`${plan.input.name} - Sınavlar`, `${plan.input.name} - Exams`), (await import('./excel/exams')).examWorkbook(plan.input, plan.exams!))
+      :       download(plan.input.name, (await import('./excel/timetable')).timetableWorkbook(plan.input, timetable!))}>
       {t('Excel indir', 'Download Excel')}
     </button>
   )
@@ -166,13 +175,14 @@ export function PlanPage({ id }: { id: string }) {
           if (draft && !confirm(t('Kaydedilmemiş değişiklikler silinsin mi?', 'Discard unsaved changes?'))) e.preventDefault()
         }}>{phone ? t('‹ Planlar', '‹ Plans') : t('Tüm planlar', 'All plans')}</a>
         <h1>{plan.input.name}</h1>
-        <Status timetable={timetable} solving={solving} />
+        <Status timetable={onExams ? examReport : timetable} solving={solving} />
         <nav>
           <button aria-current={tab === 'timetable'} onClick={() => setTab('timetable')}>{t('Program', 'Timetable')}</button>
           <button aria-current={tab === 'data'} onClick={() => setTab('data')}>{t('Veriler', 'Data')}{draft && ' •'}</button>
+          <button aria-current={onExams} onClick={() => setTab('exams')}>{t('Sınavlar', 'Exams')}</button>
         </nav>
         <SettingsButton />
-        {!(phone && draft) && <div className="actions toolbar">
+        {!(phone && draft) && !(onExams && !plan.exams) && <div className="actions toolbar">
           {solving ? (
             <>
               <Countdown since={solvingSince} seconds={seconds} />
@@ -184,9 +194,10 @@ export function PlanPage({ id }: { id: string }) {
               {!phone && duration}
               {!phone && startAfresh}
               <button className="primary" disabled={cannotStart}
-                title={draft ? t('Önce verileri kaydet', 'Save the data first') : timetable && t('Olabildiğince az dersi taşıyarak düzeltir.', 'Repairs it by moving as few lessons as possible.')}
-                onClick={() => start(plan, !!timetable)}>
-                {timetable ? t('Az değiştirerek iyileştir', 'Improve with few changes') : t('Program oluştur', 'Create timetable')}
+                title={draft ? t('Önce verileri kaydet', 'Save the data first') : started && t('Olabildiğince az şeyi taşıyarak düzeltir.', 'Repairs it by moving as little as possible.')}
+                onClick={() => start(plan, !!started)}>
+                {started ? t('Az değiştirerek iyileştir', 'Improve with few changes')
+                  : onExams ? t('Sınav programı oluştur', 'Create exam timetable') : t('Program oluştur', 'Create timetable')}
               </button>
               {!phone && toExcel}
               {phone && (
@@ -201,9 +212,13 @@ export function PlanPage({ id }: { id: string }) {
         </div>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
-      {!draft && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
+      {!draft && !onExams && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
 
-      {tab === 'data' ? (
+      {onExams ? (
+        draft
+          ? <p className="empty">{t('Veriler sekmesinde kaydedilmemiş değişiklikler var. Önce onları kaydet.', 'There are unsaved changes on the Data tab. Save them first.')}</p>
+          : <ExamTab input={plan.input} plan={plan.exams} report={examReport} locked={solving} onChange={exams => commit(plan, { ...plan, exams })} />
+      ) : tab === 'data' ? (
         <>
           <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving} guided={!timetable}
             onBackup={() => download(t(`${plan.input.name} - Yedek`, `${plan.input.name} - Backup`), writeBackup([plan]), 'json')} />

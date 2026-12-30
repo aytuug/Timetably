@@ -18,6 +18,7 @@ with no server and no accounts, and is available in English and Turkish: https:/
 - **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
 - **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
+- **Sınavlar:** aynı verilerle vize, final ya da ortak sınav programı. Tarih, oturum ve salonları ayarlar; öğrencinin iki sınavını çakıştırmaz, günlük sınırı aşmaz, büyük sınavları salonlara böler. Excel ve PDF olarak alınır
 - **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
 - **Türkçe ve İngilizce:** dil tarayıcıya göre seçilir, ayarlardan değişir. İki dildeki Excel dosyaları da açılır; "Cümleyle yaz" yalnızca Türkçedir
 - **Telefon ve ayarlar:** telefonda gün gün görünüm; açık ve koyu görünüm, dört renk teması, üç yazı boyutu
@@ -44,6 +45,7 @@ akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 - `web/src/solver`: çözücü (tavlama benzetimi). Birkaç Web Worker aynı anda farklı tohumlarla arar, en iyisi alınır.
 - `web/src/excel`: .xlsx okuma ve yazma
 - `web/src/diagnose.ts`: "Neden çözüm yok?" (ders saatlerini uygun saatlerle eşleştirir)
+- `web/src/exams`: sınav programı (kurallar, çözücü, ekranlar)
 - `web/src/understand.ts`: Türkçe cümleleri kurala çevirme
 - `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
 - `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin

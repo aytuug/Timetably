@@ -1,0 +1,116 @@
+import { describe, expect, test } from 'vitest'
+import { EMPTY_PLAN } from '../logic'
+import highSchool from '../samples/high-school.json'
+import university from '../samples/university.json'
+import { randomNumbers } from '../solver/solve'
+import type { PlanInput } from '../types'
+import { checkExams, daysBetween, examObstacles, examProblem, missingForExams, newExamPlan, tidyExams, withPlace, withSection, withSharedExams, type ExamPlan } from './exams'
+import { Search, solveExams } from './solve'
+
+const TODAY = new Date('2026-12-30T10:00:00Z')
+const school = highSchool as PlanInput
+const samples: [string, PlanInput, ExamPlan][] = [
+  ['high school', school, newExamPlan(school, TODAY)],
+  ['high school with shared exams', school, withSharedExams(newExamPlan(school, TODAY))],
+  ['university', university as PlanInput, newExamPlan(university as PlanInput, TODAY)],
+]
+
+describe.each(samples)('%s', (_, input, plan) => {
+  test('gets a valid exam timetable, and a repair moves little', { timeout: 20_000 }, () => {
+    expect(missingForExams(plan, input)).toEqual([])
+    expect(examObstacles(input, plan)).toEqual([])
+    const { places } = solveExams(input, plan, { milliseconds: 2500, repair: false })
+    const solved = { ...plan, places }
+    expect(checkExams(input, solved)).toMatchObject({ valid: true, missing: 0, violations: [] })
+
+    // Put one exam on top of another of the same students, for good.
+    const { sittings } = examProblem(input, plan)
+    const [a, b] = [sittings[0], sittings.slice(1).find(s => s.groupIds.some(g => sittings[0].groupIds.includes(g)))!]
+    const there = places.find(p => p.examId === b.id)!
+    const moved = withPlace(input, solved, { examId: a.id, date: there.date, session: there.session, pinned: true })
+    expect(checkExams(input, moved).violations.map(v => v.rule)).toContain('clash')
+    const repaired = { ...moved, places: solveExams(input, moved, { milliseconds: 2000, repair: true }).places }
+    expect(checkExams(input, repaired).valid).toBe(true)
+    expect(repaired.places.find(p => p.examId === a.id)).toMatchObject({ date: there.date, session: there.session, pinned: true })
+    const changed = repaired.places.filter(p => {
+      const old = moved.places.find(x => x.examId === p.examId)!
+      return p.date !== old.date || p.session !== old.session
+    })
+    expect(changed.length).toBeLessThan(plan.exams.length / 4)
+  })
+
+  test('a move reports the exact change in cost, and no cost of a hard rule means valid', () => {
+    const random = randomNumbers(2)
+    const search = new Search(input, plan, false, random)
+    let cost = search.cost()
+    for (let round = 0; round < 800; round++) {
+      cost += search.move(Math.floor(random() * plan.exams.length), Math.floor(random() * search.slots))
+      expect(cost).toBe(search.cost())
+      if (round % 40 === 0) expect(checkExams(input, { ...plan, places: search.placesOf(search.slot) }).valid).toBe(cost < 2 ** 32)
+    }
+  })
+})
+
+const section = (id: string, groupIds: string[]) =>
+  ({ id, name: id, teacherId: 'T', meetings: [2], roomType: 'CLASSROOM' as const, preferredRoomId: null, groupIds })
+const small: PlanInput = {
+  ...EMPTY_PLAN,
+  rooms: [{ id: 'R', name: 'Salon', capacity: 40, type: 'CLASSROOM' }, { id: 'S', name: 'Küçük', capacity: 20, type: 'CLASSROOM' }],
+  teachers: [{ id: 'T', name: 'T', unavailable: [] }],
+  groups: [{ id: 'A', name: '9-A', size: 20 }, { id: 'B', name: '9-B', size: 25 }],
+  sections: [section('9-A Matematik', ['A']), section('9-B Matematik', ['B']), section('9-A Fizik', ['A']), section('Koro', ['A', 'B'])],
+}
+const plan = { ...newExamPlan(small, TODAY), exams: small.sections.map(s => ({ id: s.id, name: s.name, sectionIds: [s.id] })) }
+const at = (examId: string, session: number, ...roomIds: string[]) => ({ examId, date: plan.dates[0], session, roomIds, pinned: false })
+
+test('begins on a Monday two weeks from now and leaves weekends out', () => {
+  expect([plan.from, plan.to, plan.dates.length]).toEqual(['2027-01-18', '2027-01-29', 10])
+  expect(daysBetween('2027-02-27', '2027-03-02')).toEqual(['2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02'])
+  expect(daysBetween('2027-01-01', '2030-01-01')).toHaveLength(62)
+  expect(daysBetween('2027-01-02', '2027-01-01')).toEqual([])
+})
+
+test('reports what is wrong', () => {
+  const report = (...places: ExamPlan['places']) => checkExams(small, { ...plan, seating: 100, places })
+  expect(report(at('9-A Matematik', 0, 'S'), at('9-A Fizik', 0, 'R')).violations).toEqual([
+    { rule: 'clash', examIds: ['9-A Fizik', '9-A Matematik'], detail: '“9-A Fizik”, “9-A Matematik”: 20 öğrenci' }])
+  expect(report(at('9-A Matematik', 0, 'R'), at('9-B Matematik', 0, 'R')).violations).toMatchObject([{ rule: 'room', detail: 'Salon: “9-A Matematik”, “9-B Matematik”' }])
+  expect(report(at('9-B Matematik', 0, 'S')).violations).toMatchObject([{ rule: 'seats', detail: '“9-B Matematik”: 25 öğrenci, 20 yer' }])
+  expect(report(at('9-B Matematik', 0)).violations).toMatchObject([{ rule: 'seats' }])
+  const three = report(at('9-A Matematik', 0, 'S'), at('9-A Fizik', 1, 'S'), at('Koro', 3, 'R', 'S'))
+  expect(three.violations).toMatchObject([{ rule: 'day', detail: '9-A, 18 Ocak Pazartesi: 3 sınav, sınır 2' }])
+  expect(three).toMatchObject({ missing: 1, valid: false, sameDay: 20, backToBack: 20 })
+})
+
+test('parallel classes share exams, and a lesson is in one exam only', () => {
+  const shared = withSharedExams({ ...plan, places: [at('9-A Matematik', 0, 'S'), at('Koro', 1, 'R')] })
+  expect(shared.exams.map(e => [e.name, e.sectionIds.length])).toEqual([['9. sınıf Matematik', 2], ['9-A Fizik', 1], ['Koro', 1]])
+  expect(shared.places.map(p => p.examId)).toEqual(['Koro'])
+  expect(withSharedExams(shared)).toEqual(shared)
+  const joined = withSection(plan, '9-A Fizik', 'Koro', true)
+  expect(joined.exams.map(e => e.sectionIds)).toEqual([['9-A Matematik'], ['9-B Matematik'], ['9-A Fizik', 'Koro']])
+  expect(withSection(joined, '9-A Fizik', 'Koro', false).exams).toHaveLength(3)
+})
+
+test('placing by hand takes rooms that are free and large enough', () => {
+  const one = withPlace(small, { ...plan, seating: 100 }, { examId: '9-A Matematik', date: plan.dates[0], session: 0, pinned: true })
+  expect(one.places[0].roomIds).toEqual(['S'])
+  expect(withPlace(small, one, { examId: '9-B Matematik', date: plan.dates[0], session: 0, pinned: true }).places[1].roomIds).toEqual(['R'])
+  expect(withPlace(small, { ...plan, seating: 100 }, { examId: 'Koro', date: plan.dates[0], session: 0, pinned: true }).places[0].roomIds).toEqual(['R', 'S'])
+})
+
+test('says what makes a timetable impossible', () => {
+  const problems = (change: Partial<ExamPlan>) => examObstacles(small, { ...plan, seating: 100, ...change }).map(o => o.problem)
+  expect(problems({})).toEqual([])
+  expect(problems({ seating: 50 })).toEqual(['“Koro” sınavına 45 öğrenci giriyor, ama bütün salonlarda toplam 30 yer var.'])
+  expect(problems({ dates: plan.dates.slice(0, 1) })).toEqual(['9-A: 3 sınavı var, ama 1 günde en çok 2 sınav yapılabilir.'])
+  expect(problems({ dates: plan.dates.slice(0, 1), perDay: 4, sessions: plan.sessions.slice(0, 2) })).toHaveLength(2)
+})
+
+test('leftovers of deleted things are dropped', () => {
+  const full = { ...plan, closedRoomIds: ['gone'], places: [at('9-A Matematik', 0, 'S', 'gone'), at('Koro', 9, 'R'), at('9-A Fizik', 1, 'R')] }
+  const tidy = tidyExams({ ...small, sections: small.sections.slice(0, 2) }, full)
+  expect(tidy.exams.map(e => e.id)).toEqual(['9-A Matematik', '9-B Matematik'])
+  expect(tidy.places).toEqual([at('9-A Matematik', 0, 'S')])
+  expect(tidy.closedRoomIds).toEqual([])
+})

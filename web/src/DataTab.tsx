@@ -80,22 +80,22 @@ function Files({ phone, children }: { phone: boolean; children: ReactNode }) {
 }
 
 /** A field of a row: a table cell, or on small screens a labelled line. */
-const Cell = ({ label, children }: { label: string; children: ReactNode }) =>
+export const Cell = ({ label, children }: { label: string; children: ReactNode }) =>
   usePhone() ? <div className="field"><span aria-hidden="true">{label}</span>{children}</div> : <td>{children}</td>
 
 /**
  * A table of editable rows with an add button above and a delete button on each row. Small screens show a list instead,
  * of which one row at a time opens for editing.
  */
-function Rows<T extends { id: string; name: string }>({ rows, columns, brief, children, onAdd, onRemove, add }: {
+export function Rows<T extends { id: string; name: string }>({ rows, columns, brief, children, onAdd, onRemove, add }: {
   rows: T[]
   columns: string[]
   /** What to say about a closed row. */
   brief: (row: T) => string
   children: (row: T) => ReactNode
-  onAdd: () => void
+  onAdd?: () => void
   onRemove: (row: T) => void
-  add: string
+  add?: string
 }) {
   const [filter, setFilter] = useState('')
   const wanted = lower(filter)
@@ -106,7 +106,7 @@ function Rows<T extends { id: string; name: string }>({ rows, columns, brief, ch
   return (
     <>
       <div className="actions">
-        <button className="primary" onClick={() => { setFilter(''); setOpenId(NEWEST); onAdd() }}>{add}</button>
+        {onAdd && <button className="primary" onClick={() => { setFilter(''); setOpenId(NEWEST); onAdd() }}>{add}</button>}
         {rows.length > 10 && (
           <input type="search" placeholder={t('Ada göre ara', 'Search by name')} aria-label={t('Ada göre ara', 'Search by name')} value={filter} onChange={e => setFilter(e.target.value)} />
         )}

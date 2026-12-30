@@ -1,3 +1,4 @@
+import type { ExamPlan } from './exams/exams'
 import { evaluate } from './solver/evaluate'
 import { lessonsOf } from './solver/lessons'
 import type { Lesson, Pin, PlanInput, Timetable } from './types'
@@ -7,6 +8,8 @@ export type Plan = {
   input: PlanInput
   /** The timetable; empty until there is one. */
   lessons: Lesson[]
+  /** The exam timetable, once one has been begun. */
+  exams?: ExamPlan
   updatedAt: number
 }
 

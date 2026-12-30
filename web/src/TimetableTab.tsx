@@ -3,7 +3,7 @@ import { count, t } from './language'
 import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
 import { DAYS, RULES, SHORT_DAYS } from './labels'
-import { PrintButton } from './Print'
+import { PrintButton, Week } from './Print'
 import { usePhone } from './media'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
 
@@ -48,7 +48,8 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
 
   const options = [...names[view]]
   const owner = chosen[view] && names[view].has(chosen[view]) ? chosen[view] : options[0]?.[0]
-  const visible = timetable.lessons.filter(l => ownersOf(l, view).includes(owner ?? ''))
+  const lessonsOf = (id: string) => timetable.lessons.filter(l => ownersOf(l, view).includes(id))
+  const visible = lessonsOf(owner ?? '')
   const selected = timetable.lessons.find(l => l.id === selectedId)
   const dragged = timetable.lessons.find(l => l.id === draggedId)
   const { grid } = input
@@ -86,8 +87,9 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
           <select aria-label={VIEWS[view]} value={owner} onChange={e => setChosen({ ...chosen, [view]: e.target.value })}>
             {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
-          <PrintButton {...{ input, timetable, owner }} all={ALL_OF[view]} owners={options} lessonsOf={id => timetable.lessons.filter(l => ownersOf(l, view).includes(id))}
-            linesOf={l => [sectionOf(l).name, ...(['teacher', 'group', 'room'] as View[]).filter(v => v !== view).map(v => ownersOf(l, v).map(id => names[v].get(id)).join(', '))]} />
+          <PrintButton valid={timetable.valid && !timetable.missing} owner={owner} all={ALL_OF[view]} owners={options.filter(([id]) => lessonsOf(id).length)}
+            page={(id, name) => <Week {...{ input, name }} lessons={lessonsOf(id)} linesOf={l => [sectionOf(l).name,
+              ...(['teacher', 'group', 'room'] as View[]).filter(v => v !== view).map(v => ownersOf(l, v).map(x => names[v].get(x)).join(', '))]} />} />
         </div>
         {phone && (
           <div className="days" role="group" aria-label={t('Gün', 'Day')}>

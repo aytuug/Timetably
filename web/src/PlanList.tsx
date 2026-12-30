@@ -59,7 +59,7 @@ export function PlanList() {
         <h1>Timetably</h1>
         <p className="tagline">{t('Üniversiteler ve okullar için ücretsiz ders programı oluşturucu', 'Free timetable maker for universities and schools')}</p>
         <p>
-          {t('Bölümünün ya da okulunun verilerini gir, programı oluştur, elle düzelt, Excel olarak indir.', "Enter your department's or school's data, create the timetable, adjust it by hand, download it as Excel.")}
+          {t('Bölümünün ya da okulunun verilerini gir, ders ve sınav programını oluştur, elle düzelt, Excel olarak indir.', "Enter your department's or school's data, create timetables for lessons and exams, adjust them by hand, download them as Excel.")}
         </p>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
@@ -116,11 +116,11 @@ function Row({ plan, onRemove }: { plan: Plan; onRemove: () => void }) {
   )
 }
 
-export function Status({ timetable, solving }: { timetable?: Timetable; solving?: boolean }) {
+export function Status({ timetable, solving }: { timetable?: Pick<Timetable, 'valid' | 'missing'>; solving?: boolean }) {
   const [kind, text] =
     solving ? ['solving', t('Çözülüyor', 'Solving')]
     : !timetable ? ['draft', t('Taslak', 'Draft')]
-    : timetable.missing ? ['bad', t('Yerleşmemiş ders var', 'Some lessons have no place')]
+    : timetable.missing ? ['bad', t('Yerleşmemiş olan var', 'Some have no place')]
     : timetable.valid ? ['solved', t('Hazır', 'Ready')]
     : ['bad', t('Kural ihlali var', 'Rules broken')]
   return <span className={`status ${kind}`}>{text}</span>

@@ -1,26 +1,25 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { count, t } from './language'
 import { createPortal, flushSync } from 'react-dom'
 import { DAYS } from './labels'
 import { stretchesOf, time } from './logic'
-import type { Lesson, PlanInput, Timetable } from './types'
+import type { Lesson, PlanInput } from './types'
 
 type Owner = [id: string, name: string]
 
-/** Prints one week per page. Browsers also offer to save the pages as a PDF file. */
-export function PrintButton({ input, timetable, owner, owners, all, lessonsOf, linesOf }: {
-  input: PlanInput
-  timetable: Timetable
+/** Prints one page or several for each owner. Browsers also offer to save the pages as a PDF file. */
+export function PrintButton({ valid, owner, owners, all, page }: {
+  valid: boolean
+  /** The one on the screen. */
   owner?: string
+  /** Those with anything to print. */
   owners: Owner[]
   /** What the owners are called together. */
   all: string
-  lessonsOf: (ownerId: string) => Lesson[]
-  linesOf: (lesson: Lesson) => string[]
+  page: (id: string, name: string) => ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [pages, setPages] = useState<Owner[]>([])
-  const busy = owners.filter(([id]) => lessonsOf(id).length)
   const shown = owners.find(([id]) => id === owner)
 
   function print(chosen: Owner[]) {
@@ -39,16 +38,16 @@ export function PrintButton({ input, timetable, owner, owners, all, lessonsOf, l
       }}>
         <div>
           <h2>{t('Yazdır ya da PDF olarak kaydet', 'Print or save as PDF')}</h2>
-          {(!timetable.valid || timetable.missing > 0) && <p className="warning">{t('Bu program henüz bütün zorunlu kurallara uymuyor.', 'This timetable does not follow all mandatory rules yet.')}</p>}
+          {!valid && <p className="warning">{t('Bu program henüz bütün zorunlu kurallara uymuyor.', 'This timetable does not follow all mandatory rules yet.')}</p>}
           {shown && <button className="primary" onClick={() => print([shown])}>{t(`Yalnızca ${shown[1]}`, `Only ${shown[1]}`)}</button>}
-          <button onClick={() => print(busy)}>{t(`${all} (${busy.length} sayfa)`, `${all} (${count(busy.length, 'page')})`)}</button>
+          <button onClick={() => print(owners)}>{t(`${all} (${owners.length} sayfa)`, `${all} (${count(owners.length, 'page')})`)}</button>
           <p className="hint">{t('PDF için açılan pencerede yazıcı yerine “PDF olarak kaydet”i seç.', 'For a PDF, choose “Save as PDF” instead of a printer in the window that opens.')}</p>
           <button className="quiet" onClick={() => dialog.current!.close()}>{t('Vazgeç', 'Cancel')}</button>
         </div>
       </dialog>
       {pages.length > 0 && createPortal(
         <div className="printout">
-          {pages.map(([id, name]) => <Week key={id} {...{ input, name, linesOf }} lessons={lessonsOf(id)} />)}
+          {pages.map(([id, name]) => <Fragment key={id}>{page(id, name)}</Fragment>)}
         </div>,
         document.body,
       )}
@@ -56,7 +55,7 @@ export function PrintButton({ input, timetable, owner, owners, all, lessonsOf, l
   )
 }
 
-function Week({ input, name, lessons, linesOf }: {
+export function Week({ input, name, lessons, linesOf }: {
   input: PlanInput
   name: string
   lessons: Lesson[]
