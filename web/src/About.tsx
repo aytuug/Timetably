@@ -7,6 +7,8 @@ const SOURCE = `${AUTHOR}/timetably`
 const External = ({ href, children }: { href: string; children: ReactNode }) =>
   <a href={href} target="_blank" rel="noopener">{children}</a>
 
+export const GUIDE = t('#/rehber', '#/guide')
+
 export function Highlights() {
   return (
     <section aria-label={t('Öne çıkanlar', 'Highlights')}>
@@ -14,6 +16,7 @@ export function Highlights() {
         <div><dt>{t('Çakışmaları kendisi çözer', 'Resolves clashes by itself')}</dt><dd>{t('Öğretmen, grup ve mekân çakışmalarını önler, boş saatleri azaltır.', 'Prevents clashes of teachers, groups and rooms, and reduces gaps.')}</dd></div>
         <div><dt>{t('Son söz sende', 'You have the last word')}</dt><dd>{t('Dersi sürükle, yerinde sabitle; gerisi olabildiğince az değişerek uyum sağlar.', 'Drag a lesson and pin it; the rest adapts with as few changes as possible.')}</dd></div>
         <div><dt>{t('Verin sende kalır', 'Your data stays with you')}</dt><dd>{t('Üyelik ve sunucu yok. Her şey bu tarayıcıda çalışır.', 'No account, no server. Everything runs in this browser.')}</dd></div>
+        <div><dt>{t('Programdan sonrası da var', 'It goes on after the timetable')}</dt><dd>{t('Sınav takvimi, gözetmen ve oturma planı, boş geçen dersler, nöbet çizelgesi.', 'Exams with invigilators and seating, substitutions, and a supervision rota.')}</dd></div>
       </dl>
     </section>
   )
@@ -24,6 +27,7 @@ export function Footer() {
     <footer className="author">
       <External href={AUTHOR}>GitHub</External>
       <External href={SOURCE}>{t('Açık kaynak', 'Open source')}</External>
+      <a href={GUIDE}>{t('Rehber', 'Guide')}</a>
       <a href={t('#/nasil-calisiyor', '#/how-it-works')}>{t('Nasıl çalışıyor?', 'How does it work?')}</a>
       <button className="link" lang={t('en', 'tr')} onClick={() => switchLanguage(t<Language>('en', 'tr'))}>{LANGUAGES[t<Language>('en', 'tr')]}</button>
     </footer>

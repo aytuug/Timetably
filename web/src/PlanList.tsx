@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Footer, Highlights } from './About'
+import { Footer, GUIDE, Highlights } from './About'
 import { readBackup, writeBackup, type Restored } from './backup'
 import { download } from './files'
 import { ImportButton, readExcel } from './ImportButton'
@@ -81,6 +81,7 @@ export function PlanList() {
           <button className="link" disabled={busy}
             onClick={() => open(sample(import('./samples/university.json')))}>{t('örnek üniversite', 'sample university')}</button>
         </p>
+        <p><a href={GUIDE}>{t('Rehber: adım adım nasıl kullanılır?', 'Guide: how to use it, step by step')}</a></p>
       </section>
       {plans && plans.length > 0 && (
         <section>

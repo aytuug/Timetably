@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HowItWorks } from './About'
+import { Guide } from './Guide'
 import { language } from './language'
 import { PlanList } from './PlanList'
 import { PlanPage } from './PlanPage'
@@ -18,6 +19,7 @@ function App() {
     return () => removeEventListener('hashchange', follow)
   }, [])
   if (address === '#/nasil-calisiyor' || address === '#/how-it-works') return <HowItWorks />
+  if (address === '#/rehber' || address === '#/guide') return <Guide />
   const planId = address.match(/^#\/plan\/([\w-]+)$/)?.[1]
   return planId ? <PlanPage key={planId} id={planId} /> : <PlanList />
 }

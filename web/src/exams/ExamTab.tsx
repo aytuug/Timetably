@@ -7,6 +7,7 @@ import { hue, newId, time } from '../logic'
 import { usePhone } from '../media'
 import { PrintButton } from '../Print'
 import type { Period, PlanInput } from '../types'
+import { SeatingPart } from './SeatingPart'
 import { withDuties } from './duties'
 import {
   checkExams, dateText, daysBetween, EXAM_RULES, examObstacles, examProblem, isWeekend, missingForExams, MOST_DAYS, MOST_MINUTES, newExamPlan, NO_INVIGILATION, seatsIn, staffDuring,
@@ -15,7 +16,7 @@ import {
 
 type Props = { input: PlanInput; plan: ExamPlan; locked: boolean; onChange: (plan: ExamPlan, afresh?: boolean) => void }
 
-const PARTS = { calendar: t('Takvim', 'Calendar'), list: t('Sınav listesi', 'List of exams'), setup: t('Tarih ve salonlar', 'Dates and rooms') }
+const PARTS = { calendar: t('Takvim', 'Calendar'), list: t('Sınav listesi', 'List of exams'), setup: t('Tarih ve salonlar', 'Dates and rooms'), seating: t('Oturma planı', 'Seating') }
 
 /** Exams for the lessons of the plan. Changes here are saved at once; undoing is what the button at the top is for. */
 export function ExamTab({ plan, report, ...rest }: Omit<Props, 'plan'> & { plan?: ExamPlan; report?: ExamReport }) {
@@ -60,7 +61,7 @@ export function ExamTab({ plan, report, ...rest }: Omit<Props, 'plan'> & { plan?
       {part === 'calendar' ? (report ? <Calendar {...props} report={report} /> : (
         <p className="empty">{locked ? t('İlk program hazırlanıyor…', 'Preparing the first timetable…') : t('Henüz sınav programı yok. “Sınav programı oluştur” ile başla.', 'No exam timetable yet. Begin with “Create exam timetable”.')}</p>
       )) : (
-        <fieldset disabled={locked}>{part === 'list' ? <List {...props} /> : <Setup {...props} />}</fieldset>
+        <fieldset disabled={locked}>{part === 'list' ? <List {...props} /> : part === 'seating' ? <SeatingPart {...props} /> : <Setup {...props} />}</fieldset>
       )}
       {part === 'setup' && !plan.places.length && (
         <button className="next" onClick={() => { setPart('list'); scrollTo(0, 0) }}>{t('Sonraki adım', 'Next step')}: {PARTS.list}</button>

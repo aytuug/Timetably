@@ -1,6 +1,7 @@
 import type { ExamPlan } from './exams/exams'
 import { evaluate } from './solver/evaluate'
 import { lessonsOf } from './solver/lessons'
+import type { Office } from './manage/office'
 import type { Lesson, Pin, PlanInput, Timetable } from './types'
 
 export type Alternative = { name: string; lessons: Lesson[] }
@@ -15,6 +16,8 @@ export type Plan = {
   variant?: string
   /** The exam timetable, once one has been begun. */
   exams?: ExamPlan
+  /** Absences and supervision, once there are any. */
+  office?: Office
   updatedAt: number
 }
 

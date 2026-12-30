@@ -1,8 +1,10 @@
 import { MOST_ALTERNATIVES } from './alternatives'
 import { MOST_DAYS, MOST_MINUTES, tidyExams, type ExamPlan } from './exams/exams'
+import { MOST_COLUMNS } from './exams/seating'
 import { FileError } from './files'
 import { t } from './language'
 import { ADJUSTABLE_RULES, ALL_DAYS, ROOM_TYPES } from './labels'
+import { tidyOffice, type Office } from './manage/office'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, carryOverAll, type Plan } from './plan'
 import type { Day, Lesson, PlanInput, RoomType } from './types'
@@ -12,10 +14,10 @@ import type { Day, Lesson, PlanInput, RoomType } from './types'
 const FORMAT = 'timetably'
 const VERSION = 1
 
-export type Restored = Pick<Plan, 'input' | 'lessons' | 'exams' | 'alternatives' | 'variant'>
+export type Restored = Pick<Plan, 'input' | 'lessons' | 'exams' | 'alternatives' | 'variant' | 'office'>
 
 export const writeBackup = (plans: Restored[]) =>
-  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons, exams, alternatives, variant }) => ({ input, lessons, exams, alternatives, variant })) })
+  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons, exams, alternatives, variant, office }) => ({ input, lessons, exams, alternatives, variant, office })) })
 
 /** Takes nothing in the file for granted: anything odd in a stored plan would break the page each time it is opened. */
 export function readBackup(data: Uint8Array): Restored[] {
@@ -35,6 +37,7 @@ export function readBackup(data: Uint8Array): Restored[] {
         lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]),
         ...(plan.exams !== undefined && { exams: tidyExams(input, readExams(plan.exams)) }),
         ...readAlternatives(input, plan),
+        ...(plan.office !== undefined && { office: tidyOffice(input, readOffice(plan.office)) }),
       }
     })
   } catch (e) {
@@ -98,6 +101,26 @@ function date(value: unknown): string {
   return value
 }
 
+function readOffice(raw: Json): Office {
+  const rota = raw?.rota as Json
+  check(rota)
+  const places = list(rota.places, p => ({ id: text(p.id), name: text(p.name), people: whole(p.people, 1, 10) }))
+  check(new Set(places.map(p => p.id)).size === places.length)
+  return {
+    absences: list(raw.absences, a => ({ date: date(a.date), teacherId: text(a.teacherId), periods: a.periods === null ? null : list(a.periods, p => whole(p, 0, MOST_PERIODS - 1)) })),
+    covers: list(raw.covers, c => ({ date: date(c.date), lessonId: text(c.lessonId), period: whole(c.period, 0, MOST_PERIODS - 1), teacherId: text(c.teacherId) })),
+    rota: {
+      places,
+      closedTeacherIds: list(rota.closedTeacherIds, text),
+      most: whole(rota.most, 1, 7),
+      shifts: list(rota.shifts, s => {
+        check(typeof s.pinned === 'boolean')
+        return { day: day(s.day), placeId: text(s.placeId), teacherId: text(s.teacherId), pinned: s.pinned }
+      }),
+    },
+  }
+}
+
 function readAlternatives(input: PlanInput, raw: Json): Pick<Plan, 'alternatives' | 'variant'> {
   if (raw.alternatives === undefined) return {}
   const variant = text(raw.variant)
@@ -144,6 +167,17 @@ function readExams(raw: Json): ExamPlan {
       check(typeof d.pinned === 'boolean')
       return { examId: text(d.examId), roomId: text(d.roomId), teacherId: text(d.teacherId), pinned: d.pinned }
     })
+  }
+  if (raw.hall !== undefined) {
+    const { mix, columns, roomColumns, students } = raw.hall as Json
+    check(typeof mix === 'boolean' && roomColumns && typeof roomColumns === 'object')
+    plan.hall = {
+      mix,
+      columns: whole(columns, 1, MOST_COLUMNS),
+      roomColumns: Object.fromEntries(Object.entries(roomColumns).map(([id, n]) => [id, whole(n, 1, MOST_COLUMNS)])),
+      students: list(students, s => ({ id: text(s.id), name: text(s.name), groupId: text(s.groupId) })),
+    }
+    check(new Set(plan.hall.students.map(s => s.id)).size === plan.hall.students.length)
   }
   check(plan.sessions.length <= MOST_PERIODS && plan.dates.length <= MOST_DAYS)
   check(new Set(plan.exams.map(e => e.id)).size === plan.exams.length)

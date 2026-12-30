@@ -55,6 +55,50 @@ export function PrintButton({ valid, owner, owners, all, page }: {
   )
 }
 
+/** Offers several stacks of pages, which are only made when they are printed. */
+export function Printer({ label, title, hint, choices }: { label: string; title: string; hint: string; choices: [label: string, pages: () => ReactNode][] }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [pages, setPages] = useState<ReactNode>()
+  return (
+    <>
+      <button onClick={() => dialog.current!.showModal()}>{label}</button>
+      <dialog ref={dialog} className="settings" aria-label={title} onClick={e => {
+        if (e.target === dialog.current) dialog.current.close()
+      }}>
+        <div>
+          <h2>{title}</h2>
+          <p className="hint">{hint}</p>
+          {choices.map(([name, make], i) => (
+            <button key={name} className={i ? '' : 'primary'} onClick={() => {
+              dialog.current!.close()
+              addEventListener('afterprint', () => setPages(undefined), { once: true })
+              flushSync(() => setPages(make()))
+              window.print()
+            }}>{name}</button>
+          ))}
+          <button className="quiet" onClick={() => dialog.current!.close()}>{t('Vazgeç', 'Cancel')}</button>
+        </div>
+      </dialog>
+      {pages && createPortal(<div className="printout">{pages}</div>, document.body)}
+    </>
+  )
+}
+
+/** Prints one page at once, without asking anything. */
+export function PrintNow({ label, page }: { label: string; page: ReactNode }) {
+  const [printing, setPrinting] = useState(false)
+  return (
+    <>
+      <button onClick={() => {
+        addEventListener('afterprint', () => setPrinting(false), { once: true })
+        flushSync(() => setPrinting(true))
+        window.print()
+      }}>{label}</button>
+      {printing && createPortal(<div className="printout">{page}</div>, document.body)}
+    </>
+  )
+}
+
 export function Week({ input, name, lessons, linesOf }: {
   input: PlanInput
   name: string

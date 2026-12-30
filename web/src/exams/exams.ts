@@ -1,5 +1,6 @@
 import { count, t } from '../language'
 import { newId, time } from '../logic'
+import type { Hall } from './seating'
 import { lessonsOf } from '../solver/lessons'
 import type { Day, Group, Period, PlanInput } from '../types'
 
@@ -51,6 +52,8 @@ export type ExamPlan = {
   /** Plans from before there were invigilators have neither of these. */
   invigilation?: Invigilation
   duties?: Duty[]
+  /** How students are seated, once anything about it is changed. */
+  hall?: Hall
 }
 
 export const NO_INVIGILATION: Invigilation = { perRoom: 0, own: 'any', hours: true, closedTeacherIds: [] }
@@ -161,6 +164,11 @@ export function tidyExams(input: PlanInput, plan: ExamPlan): ExamPlan {
     exams,
     ...(plan.invigilation && { invigilation: { ...plan.invigilation, closedTeacherIds: plan.invigilation.closedTeacherIds.filter(id => teachers.has(id)) } }),
     ...(plan.duties && { duties: plan.duties.filter(d => examIds.has(d.examId) && rooms.has(d.roomId) && teachers.has(d.teacherId)) }),
+    ...(plan.hall && { hall: {
+      ...plan.hall,
+      roomColumns: Object.fromEntries(Object.entries(plan.hall.roomColumns).filter(([id]) => rooms.has(id))),
+      students: input.enrollments.length ? plan.hall.students : plan.hall.students.filter(s => input.groups.some(g => g.id === s.groupId)),
+    } }),
     closedRoomIds: plan.closedRoomIds.filter(id => rooms.has(id)),
     places: plan.places
       .filter(p => examIds.has(p.examId) && plan.dates.includes(p.date) && p.session < plan.sessions.length)

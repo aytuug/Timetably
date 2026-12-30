@@ -10,6 +10,8 @@ import { checkExams, missingForExams, tidyExams } from './exams/exams'
 import { withDuties } from './exams/duties'
 import { ExamTab } from './exams/ExamTab'
 import { errorText } from './labels'
+import { ManageTab } from './manage/ManageTab'
+import { tidyOffice } from './manage/office'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, carryOverAll, timetableOf, withMove, type Plan } from './plan'
 import { Status } from './PlanList'
@@ -28,7 +30,7 @@ export function PlanPage({ id }: { id: string }) {
   /** Unsaved changes to the input; kept here so that they survive switching tabs. */
   const [draft, setDraft] = useState<PlanInput>()
   const [past, setPast] = useState<Plan[]>([])
-  const [tab, setTab] = useState<'timetable' | 'data' | 'exams'>('timetable')
+  const [tab, setTab] = useState<'timetable' | 'data' | 'exams' | 'manage'>('timetable')
   const [seconds, setSeconds] = useState(() => loadSettings().seconds)
   const [error, setError] = useState<string>()
   const [solvingSince, setSolvingSince] = useState<number>()
@@ -148,7 +150,7 @@ export function PlanPage({ id }: { id: string }) {
     // Pins are set on the timetable, possibly after this draft was begun.
     const input = withoutLeftovers({ ...draft!, name: draft!.name.trim(), pins: plan.input.pins })
     commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons),
-      ...(plan.alternatives && { alternatives: carryOverAll(input, plan.alternatives) }), ...(plan.exams && { exams: withDuties(input, tidyExams(input, plan.exams)) }) })
+      ...(plan.alternatives && { alternatives: carryOverAll(input, plan.alternatives) }), ...(plan.office && { office: tidyOffice(input, plan.office) }), ...(plan.exams && { exams: withDuties(input, tidyExams(input, plan.exams)) }) })
     setDraft(undefined)
   }
   const duration = (
@@ -161,6 +163,7 @@ export function PlanPage({ id }: { id: string }) {
   /** Whether there already is what the buttons are about. */
   const started = onExams ? examReport : timetable
 
+  const managing = tab === 'manage'
   const startAfresh = started && (
     <button disabled={cannotStart} title={draft ? t('Önce verileri kaydet', 'Save the data first') : t('Sabitlenenler dışında her şeyi yeniden dizer.', 'Arranges everything anew except what is pinned.')}
       onClick={() => start(plan, false)}>{t('Baştan oluştur', 'Start afresh')}</button>
@@ -185,15 +188,16 @@ export function PlanPage({ id }: { id: string }) {
           <button aria-current={tab === 'timetable'} onClick={() => setTab('timetable')}>{t('Program', 'Timetable')}</button>
           <button aria-current={tab === 'data'} onClick={() => setTab('data')}>{t('Veriler', 'Data')}{draft && ' •'}</button>
           <button aria-current={onExams} onClick={() => setTab('exams')}>{t('Sınavlar', 'Exams')}</button>
+          <button aria-current={managing} onClick={() => setTab('manage')}>{t('Yönetim', 'Manage')}</button>
         </nav>
         <SettingsButton />
-        {!(phone && draft) && !(onExams && !plan.exams) && <div className="actions toolbar">
+        {!(phone && draft) && !(onExams && !plan.exams) && !(managing && !solving && !past.length) && <div className="actions toolbar">
           {solving ? (
             <>
               <Countdown since={solvingSince} seconds={seconds} />
               <button onClick={() => finish.current?.()}>{t('Durdur', 'Stop')}</button>
             </>
-          ) : (
+          ) : managing ? <button onClick={undo}>{t('Geri al', 'Undo')}</button> : (
             <>
               {past.length > 0 && !draft && <button onClick={undo}>{t('Geri al', 'Undo')}</button>}
               {!phone && duration}
@@ -217,12 +221,16 @@ export function PlanPage({ id }: { id: string }) {
         </div>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
-      {!draft && !onExams && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
+      {!draft && !onExams && !managing && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
 
       {onExams ? (
         draft
           ? <p className="empty">{t('Veriler sekmesinde kaydedilmemiş değişiklikler var. Önce onları kaydet.', 'There are unsaved changes on the Data tab. Save them first.')}</p>
           : <ExamTab input={plan.input} plan={plan.exams} report={examReport} locked={solving} onChange={exams => commit(plan, { ...plan, exams })} />
+      ) : managing ? (
+        draft
+          ? <p className="empty">{t('Veriler sekmesinde kaydedilmemiş değişiklikler var. Önce onları kaydet.', 'There are unsaved changes on the Data tab. Save them first.')}</p>
+          : <fieldset disabled={solving}><ManageTab plan={plan} onChange={office => commit(plan, { ...plan, office })} /></fieldset>
       ) : tab === 'data' ? (
         <>
           <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving} guided={!timetable}

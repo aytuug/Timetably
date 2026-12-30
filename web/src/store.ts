@@ -44,10 +44,10 @@ export const loadPlan = (id: string) =>
     request.onsuccess = () => done(request.result)
   })
 
-export async function createPlan({ input, lessons = [], exams, alternatives, variant }: Pick<Plan, 'input'> & Partial<Plan>): Promise<Plan> {
+export async function createPlan({ input, lessons = [], exams, alternatives, variant, office }: Pick<Plan, 'input'> & Partial<Plan>): Promise<Plan> {
   // Asks the browser not to clear this away when the disk fills up. It may say no; plans are saved either way.
   void navigator.storage?.persist?.()
-  const plan: Plan = { id: crypto.randomUUID(), input, lessons, ...(exams && { exams }), ...(alternatives && { alternatives }), ...(variant && { variant }), updatedAt: Date.now() }
+  const plan: Plan = { id: crypto.randomUUID(), input, lessons, ...(exams && { exams }), ...(alternatives && { alternatives }), ...(variant && { variant }), ...(office && { office }), updatedAt: Date.now() }
   await run<void>('readwrite', plans => plans.add(plan))
   return plan
 }

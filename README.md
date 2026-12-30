@@ -20,6 +20,11 @@ with no server and no accounts, and is available in English and Turkish: https:/
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
 - **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
 - **Sınavlar:** aynı verilerle vize, final ya da ortak sınav programı. Tarih, oturum ve salonları ayarlar; öğrencinin iki sınavını çakıştırmaz, günlük sınırı aşmaz, büyük sınavları salonlara böler, oturumdan kısa ya da uzun sınavları hesaba katar, gözetmenlik görevlerini eşit dağıtır. Excel ve PDF olarak alınır
+- **Oturma planı:** her öğrenciye salon ve sıra verir, aynı saatteki sınavları karıştırır; kapı ve öğrenci listelerini basar
+- **Boş geçen dersler:** gelemeyen öğretmenin derslerini ve o saatte müsait olanları gösterir, görevleri eşit dağıtır
+- **Nöbet:** nöbet yerlerini ders yüküne göre eşit dağıtır
+- **Özet:** mekânların doluluğu, öğretmenlerin haftası, sıkışık saatler
+- **Rehber:** sitenin içinde, adım adım (`#/rehber`)
 - **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
 - **Takvime ekle:** ders ve sınav programı, kişi başına bir takvim dosyası (.ics) olarak iner; telefon ve Google Takvim açar
 - **Türkçe ve İngilizce:** dil tarayıcıya göre seçilir, ayarlardan değişir. İki dildeki Excel dosyaları da açılır; "Cümleyle yaz" yalnızca Türkçedir
@@ -48,6 +53,7 @@ akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 - `web/src/excel`: .xlsx okuma ve yazma
 - `web/src/diagnose.ts`: "Neden çözüm yok?" (ders saatlerini uygun saatlerle eşleştirir)
 - `web/src/exams`: sınav programı (kurallar, çözücü, ekranlar)
+- `web/src/manage`: boş geçen dersler, nöbet, özet
 - `web/src/understand.ts`: Türkçe cümleleri kurala çevirme
 - `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
 - `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
