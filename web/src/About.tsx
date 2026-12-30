@@ -30,7 +30,7 @@ export function Footer() {
 
 /** Median of five runs of 20 seconds each; the README says how they were made. */
 const RESULTS = [
-  ['Klasik genetik algoritma (bitirme projemdeki yöntem)', '0/5', '−92 / −3720', '0/5', '−6 / −2362'],
+  ['Klasik genetik algoritma', '0/5', '−92 / −3720', '0/5', '−6 / −2362'],
   ['Genetik algoritma + yerel arama', '2/5', '−1 / −50', '5/5', '0 / −60'],
   ['Aynısı, çaprazlama olmadan', '5/5', '0 / −70', '5/5', '0 / −13'],
   ['Timefold (hazır çözücü)', '4/5', '0 / −790', '5/5', '0 / −162'],
@@ -72,7 +72,7 @@ export function HowItWorks() {
       <section>
         <h2>Yöntemleri yarıştırdım</h2>
         <p>
-          Bitirme projemdeki genetik algoritmayı yeniden yazıp aynı problem üzerinde başka yöntemlerle karşılaştırdım. İşi asıl yapanın
+          Genetik algoritmaları, hazır bir çözücüyü ve sitedeki yöntemi aynı problem üzerinde karşılaştırdım. İşi asıl yapanın
           yerel arama olduğu, iki programı çaprazlamanın ise zarar verdiği ortaya çıktı.
         </p>
         <div className="scroll">

@@ -46,7 +46,7 @@ class TimetableConstraintsTest {
                 .penalizesBy(2);
     }
 
-    /** v1 compared slot ids, so 9-11 and 10-12 did not clash. */
+    /** Such as 9-11 and 10-12, which start at different times. */
     @Test
     void partiallyOverlappingBlocksClash() {
         verifier.verifyThat(TimetableConstraints::roomConflict)
@@ -62,7 +62,6 @@ class TimetableConstraintsTest {
                         lesson("c", T2, TUESDAY, 0, 2, R1)).hasNoImpact();
     }
 
-    /** v1 did not check students at all. */
     @Test
     void studentsCannotAttendTwoLessonsAtOnce() {
         verifier.verifyThat(TimetableConstraints::groupConflict)

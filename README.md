@@ -1,6 +1,6 @@
 # Timetably
 
-Üniversiteler ve okullar için ücretsiz ders programı oluşturucu. Bitirme projesi olan `ttexecuter-be`'nin sıfırdan yazılmış hâli.
+Üniversiteler ve okullar için ücretsiz ders programı oluşturucu.
 
 Her şey tarayıcıda çalışır: sunucu, veritabanı ve üyelik yoktur. Girilen veriler bilgisayardan çıkmaz; derlenen sayfa
 tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
@@ -60,12 +60,12 @@ mvn -q compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java -pl engine -Dexec.
 
 ## Karşılaştırma
 
-Bitirme projesindeki genetik algoritma (GA) aynı model üzerine yeniden yazıldı ve Timefold ile yarıştırıldı.
+Farklı yöntemler aynı model üzerinde yarıştırıldı: genetik algoritmalar (GA), Timefold ve sitenin kendi çözücüsü.
 Her koşu 20 saniye ve tek iş parçacığı; 5 farklı tohum. Bütün sonuçlar aynı hakemle yeniden puanlandı.
 
 | Yöntem | Lise: geçerli | Lise: medyan | Üniversite: geçerli | Üniversite: medyan |
 |---|---|---|---|---|
-| Klasik GA (v1'in operatör ve parametreleri) | 0/5 | -92/-3720 | 0/5 | -6/-2362 |
+| Klasik GA | 0/5 | -92/-3720 | 0/5 | -6/-2362 |
 | Memetik GA (GA + yerel arama) | 2/5 | -1/-50 | 5/5 | 0/-60 |
 | Memetik, çaprazlamasız | 5/5 | 0/-70 | 5/5 | 0/-13 |
 | Timefold | 4/5 | 0/-790 | 5/5 | 0/-162 |

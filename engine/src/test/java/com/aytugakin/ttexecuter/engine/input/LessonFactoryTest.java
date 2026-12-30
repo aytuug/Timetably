@@ -13,7 +13,7 @@ class LessonFactoryTest {
     private static final Section MATH = new Section("MATH", "Math", TEACHER, List.of(2, 1), RoomType.CLASSROOM);
     private static final Section ART = new Section("ART", "Art", TEACHER, List.of(2), RoomType.ART_ROOM);
 
-    /** v1 used int[] as a hash key, so every student became a separate group. */
+    /** Not one group per student. */
     @Test
     void studentsWithTheSameSectionsShareOneGroup() {
         List<Lesson> lessons = LessonFactory.fromEnrollments(List.of(MATH, ART), List.of(

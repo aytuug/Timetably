@@ -8,7 +8,7 @@ import java.util.random.RandomGenerator;
 import java.util.random.RandomGeneratorFactory;
 
 /**
- * The method of the original graduation project on top of the new model, to measure it against Timefold.
+ * A genetic algorithm on the same model, to measure it against Timefold.
  *
  * @param mutationRate chance of each gene of a child being replaced by a random one
  * @param repairMoves  random moves tried on each child, keeping those that do no harm. Zero gives a classic
@@ -24,7 +24,7 @@ public record GeneticSolver(int populationSize, double mutationRate, double cros
         }
     }
 
-    /** The operators and parameters of v1. */
+    /** The textbook operators and parameters, without local search. */
     public static GeneticSolver classic() {
         return new GeneticSolver(100, 0.01, 0.9, 2, 5, 0);
     }

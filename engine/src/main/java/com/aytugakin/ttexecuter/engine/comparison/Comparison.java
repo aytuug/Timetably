@@ -37,7 +37,7 @@ public final class Comparison {
         int parallel = argument(args, 2, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
 
         Map<String, Engine> engines = new LinkedHashMap<>();
-        engines.put("Klasik GA (v1)", GeneticSolver.classic()::solve);
+        engines.put("Klasik GA", GeneticSolver.classic()::solve);
         engines.put("Memetik GA", GeneticSolver.memetic()::solve);
         engines.put("Memetik, çaprazlamasız", GeneticSolver.memeticWithoutCrossover()::solve);
         engines.put("Timefold", TimetableSolver::solve);
