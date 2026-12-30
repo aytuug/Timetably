@@ -46,10 +46,11 @@ describe('calendar files', () => {
   })
 
   test('exams come once, in order, and a duty is not the same event as the exam', () => {
-    const plan = { from: '2027-01-18', sessions: grid.periods } as ExamPlan
+    const plan = { from: '2027-01-18', sessions: grid.periods, exams: [{ id: 'e1', name: 'E', sectionIds: [], minutes: 75 }] as ExamPlan['exams'] } as ExamPlan
     const places = ['2027-01-19', '2027-01-18'].map((date, i) => ({ examId: `e${i}`, date, session: 1, roomIds: [], pinned: false }))
     const events = examEvents(plan, places, 'exam', texts)
     expect(events.map(e => e.dates)).toEqual([['2027-01-18'], ['2027-01-19']])
+    expect(events.map(e => [e.start, e.end])).toEqual([['10:00', '11:15'], ['10:00', '10:50']])
     expect(calendarFile('x', events, NOW)).not.toContain('RRULE')
     expect(examEvents(plan, places, 'duty', texts)[0].id).not.toBe(events[0].id)
   })

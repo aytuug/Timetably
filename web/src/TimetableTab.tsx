@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { count, t } from './language'
 import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
@@ -19,10 +19,12 @@ type Props = {
   timetable: Timetable
   locked: boolean
   diagnosis: Diagnosis
+  /** Buttons for switching to other timetables. */
+  alternatives: ReactNode
   onMove: (place: Pin, pinned: boolean) => void
 }
 
-export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMoved }: Props) {
+export function TimetableTab({ input, timetable, locked, diagnosis, alternatives, onMove: onMoved }: Props) {
   const phone = usePhone()
   /** Small screens show one day at a time, unless asked for the whole week. */
   const [chosenDay, setChosenDay] = useState<Day | 'week'>()
@@ -99,6 +101,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
             events={(id, term) => lessonEvents(input.grid, lessonsOf(id), term, l => ({
               title: sectionOf(l).name, place: namesOf(l, 'room'), notes: `${namesOf(l, 'teacher')}\n${namesOf(l, 'group')}`,
             }))} />
+          {alternatives}
         </div>
         {phone && (
           <div className="days" role="group" aria-label={t('Gün', 'Day')}>
@@ -238,7 +241,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
 }
 
 /** The same as dragging, for keyboards, touch screens and choosing the room. */
-function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagnosis'> & { lesson: Lesson }) {
+function Place({ lesson, input, timetable, locked, onMove }: Omit<Props, 'diagnosis' | 'alternatives'> & { lesson: Lesson }) {
   const { grid } = input
   const section = input.sections.find(s => s.id === lesson.sectionId)!
   const rooms = suitableRooms(input.rooms, section, lesson.studentCount)

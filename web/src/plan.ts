@@ -3,11 +3,16 @@ import { evaluate } from './solver/evaluate'
 import { lessonsOf } from './solver/lessons'
 import type { Lesson, Pin, PlanInput, Timetable } from './types'
 
+export type Alternative = { name: string; lessons: Lesson[] }
 export type Plan = {
   id: string
   input: PlanInput
   /** The timetable; empty until there is one. */
   lessons: Lesson[]
+  /** Other timetables for the same data, put aside while the one in `lessons` is open. */
+  alternatives?: Alternative[]
+  /** The name of the open one, if there are or were others. */
+  variant?: string
   /** The exam timetable, once one has been begun. */
   exams?: ExamPlan
   updatedAt: number
@@ -30,6 +35,13 @@ export function carryOver(input: PlanInput, lessons: Lesson[]): Lesson[] {
   })
 }
 
+export const pinsOf = (lessons: Lesson[]): Pin[] =>
+  lessons.filter(l => l.pinned).map(({ id, day, period, roomId }) => ({ lessonId: id, day, period, roomId }))
+
+/** The same for the timetables put aside, each with its own pins. */
+export const carryOverAll = (input: PlanInput, alternatives: Alternative[]): Alternative[] =>
+  alternatives.map(a => ({ ...a, lessons: carryOver({ ...input, pins: pinsOf(a.lessons) }, a.lessons) })).filter(a => a.lessons.length)
+
 /** Puts one lesson somewhere by hand. Pinned, it also stays there when the timetable is improved. */
 export function withMove(plan: Plan, place: Pin, pinned: boolean): Plan {
   const pins = plan.input.pins.filter(p => p.lessonId !== place.lessonId)
@@ -41,5 +53,5 @@ export function withMove(plan: Plan, place: Pin, pinned: boolean): Plan {
   }
 }
 
-export const timetableOf = (plan: Plan): Timetable | undefined =>
+export const timetableOf = (plan: Pick<Plan, 'input' | 'lessons'>): Timetable | undefined =>
   plan.lessons.length ? evaluate(plan.input, lessonsOf(plan.input), plan.lessons) : undefined

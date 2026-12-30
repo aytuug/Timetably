@@ -6,7 +6,13 @@ import type { Day, Group, Period, PlanInput } from '../types'
 /** An exam timetable for the same students, lessons and rooms as the weekly one. */
 
 /** Several lessons may share an exam, such as the same subject in parallel classes. */
-export type Exam = { id: string; name: string; sectionIds: string[] }
+export type Exam = {
+  id: string
+  name: string
+  sectionIds: string[]
+  /** How long it takes from the start of its session. Without this, it lasts as long as the session. */
+  minutes?: number
+}
 export type ExamPlace = {
   examId: string
   /** Like 2027-01-18. */
@@ -49,6 +55,7 @@ export type ExamPlan = {
 
 export const NO_INVIGILATION: Invigilation = { perRoom: 0, own: 'any', hours: true, closedTeacherIds: [] }
 export const MOST_DAYS = 62
+export const MOST_MINUTES = 600
 const DAY = 24 * 60 * 60 * 1000
 export const dateOf = (iso: string) => new Date(`${iso}T12:00:00Z`)
 export const isoOf = (date: Date) => date.toISOString().slice(0, 10)
@@ -85,20 +92,58 @@ export function newExamPlan(input: PlanInput, today = new Date()): ExamPlan {
   }
 }
 
+const minutesOf = (clock: string) => +clock.slice(0, 2) * 60 + +clock.slice(3, 5)
+const clockOf = (minutes: number) => [minutes / 60, minutes % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')
+const LAST_MINUTE = 24 * 60 - 1
+type Start = Pick<ExamPlace, 'examId' | 'session'>
+
+/** When exams really begin and end. Long ones may reach into the sessions after their own. */
+export function timing(plan: Pick<ExamPlan, 'exams' | 'sessions'>) {
+  const minutes = new Map(plan.exams.map(e => [e.id, e.minutes]))
+  const sessions = plan.sessions.map(s => ({ start: minutesOf(s.start), end: minutesOf(s.end) }))
+  const endOfDay = Math.max(...sessions.map(s => s.end))
+  /** In minutes since midnight. */
+  const span = ({ examId, session }: Start) => {
+    const { start, end } = sessions[session]
+    const own = minutes.get(examId)
+    return { start, end: own ? start + own : end }
+  }
+  return {
+    span,
+    text: (exam: Start) => ({ start: clockOf(span(exam).start), end: clockOf(Math.min(LAST_MINUTE, span(exam).end)) }),
+    /** The last session during which it is still going on. */
+    last: (exam: Start) => {
+      const { end } = span(exam)
+      return sessions.reduce((last, s, i) => (i > last && s.start < end ? i : last), exam.session)
+    },
+    /** Whether it goes on after the last session of the day. */
+    late: (exam: Start) => !!minutes.get(exam.examId) && span(exam).end > endOfDay,
+    /** Whether it goes on after the end of its own session. */
+    long: (exam: Start) => span(exam).end > sessions[exam.session].end,
+    overlap: (a: Start & { date: string }, b: Start & { date: string }) => {
+      if (a.date !== b.date) return false
+      const [x, y] = [span(a), span(b)]
+      return a.session === b.session || (x.start < y.end && y.start < x.end)
+    },
+  }
+}
+
 export const slotKey = ({ date, session }: Pick<ExamPlace, 'date' | 'session'>) => `${date} ${session}`
 export const WEEK: Day[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
 
-/** The teachers who can watch over exams in each session. */
-export function staffAt(input: PlanInput, plan: ExamPlan): Map<string, string[]> {
+/** The teachers who can watch over exams on a day from one time to another, in minutes since midnight. */
+export function staffDuring(input: PlanInput, plan: ExamPlan, date: string, start: number, end: number): string[] {
   const { closedTeacherIds, hours } = plan.invigilation ?? NO_INVIGILATION
   const teachers = input.teachers.filter(x => !closedTeacherIds.includes(x.id))
-  return new Map(plan.dates.flatMap(date => plan.sessions.map(({ start, end }, session) => {
-    const day = WEEK[dateOf(date).getUTCDay()]
-    const during = new Set(input.grid.periods.flatMap((p, i) => (time(p.start) < time(end) && time(start) < time(p.end) ? [i] : [])))
-    const free = teachers.filter(x => !hours || !x.unavailable.some(s => s.day === day && during.has(s.period)))
-    return [slotKey({ date, session }), free.map(x => x.id)] as const
-  })))
+  const day = WEEK[dateOf(date).getUTCDay()]
+  const during = new Set(input.grid.periods.flatMap((p, i) => (minutesOf(p.start) < end && start < minutesOf(p.end) ? [i] : [])))
+  return teachers.filter(x => !hours || !x.unavailable.some(s => s.day === day && during.has(s.period))).map(x => x.id)
 }
+
+/** The same for each whole session. */
+export const staffAt = (input: PlanInput, plan: ExamPlan): Map<string, string[]> =>
+  new Map(plan.dates.flatMap(date => plan.sessions.map(({ start, end }, session) =>
+    [slotKey({ date, session }), staffDuring(input, plan, date, minutesOf(start), minutesOf(end))] as const)))
 
 /** Drops what refers to deleted lessons, rooms, days or sessions. */
 export function tidyExams(input: PlanInput, plan: ExamPlan): ExamPlan {
@@ -134,8 +179,11 @@ export function withSharedExams(plan: ExamPlan): ExamPlan {
     const subject = match ? t(`${match[1]}. sınıf ${match[2]}`, `Year ${match[1]} ${match[2]}`) : exam.name
     subjects.set(match ? subject : exam.id, [...(subjects.get(match ? subject : exam.id) ?? []), exam])
   }
-  const exams = [...subjects].map(([subject, list]) =>
-    list.length === 1 ? list[0] : { id: list[0].id, name: subject, sectionIds: list.flatMap(e => e.sectionIds) })
+  const exams = [...subjects].map(([subject, list]) => {
+    if (list.length === 1) return list[0]
+    const minutes = Math.max(...list.map(e => e.minutes ?? 0))
+    return { id: list[0].id, name: subject, sectionIds: list.flatMap(e => e.sectionIds), ...(minutes && { minutes }) }
+  })
   const changed = new Set(exams.filter(e => e.sectionIds.length > (plan.exams.find(x => x.id === e.id)!.sectionIds.length)).map(e => e.id))
   const kept = new Set(exams.map(e => e.id))
   return { ...plan, exams, places: plan.places.filter(p => kept.has(p.examId) && !changed.has(p.examId)) }
@@ -202,15 +250,17 @@ export function takeRooms(free: Seats[], students: number): { roomIds: string[];
 export function withPlace(input: PlanInput, plan: ExamPlan, place: Omit<ExamPlace, 'roomIds'> & { roomIds?: string[] }): ExamPlan {
   const others = plan.places.filter(p => p.examId !== place.examId)
   const { sittings, rooms } = examProblem(input, plan)
-  const taken = new Set(others.filter(p => p.date === place.date && p.session === place.session).flatMap(p => p.roomIds))
+  const { overlap } = timing(plan)
+  const taken = new Set(others.filter(p => overlap(p, place)).flatMap(p => p.roomIds))
   const roomIds = place.roomIds
     ?? takeRooms(rooms.filter(r => !taken.has(r.id)), sittings.find(s => s.id === place.examId)!.students).roomIds
   return { ...plan, places: [...others, { ...place, roomIds }] }
 }
 
-export type ExamRule = 'clash' | 'day' | 'room' | 'seats' | 'duty' | 'twice'
+export type ExamRule = 'clash' | 'late' | 'day' | 'room' | 'seats' | 'duty' | 'twice'
 export const EXAM_RULES: Record<ExamRule, string> = {
   clash: t('Öğrencilerin aynı anda iki sınavı var', 'Students have two exams at once'),
+  late: t('Sınav günün son oturumundan sonra bitiyor', 'Exam ends after the last session of the day'),
   day: t('Öğrencilerin günlük sınav sınırı aşılıyor', 'Students have too many exams in a day'),
   room: t('Salonda aynı anda iki sınav var', 'Two exams in the same room at once'),
   duty: t('Salonda gözetmen eksik', 'Room without enough invigilators'),
@@ -235,6 +285,7 @@ export function checkExams(input: PlanInput, plan: ExamPlan): ExamReport {
   const byId = new Map(sittings.map(s => [s.id, s]))
   const rooms = new Map(input.rooms.map(r => [r.id, r]))
   const violations: ExamViolation[] = []
+  const clock = timing(plan)
   const names = (places: ExamPlace[]) => quoted(places.map(p => byId.get(p.examId)!.name))
   const report = (rule: ExamRule, places: ExamPlace[], detail: string) => violations.push({ rule, examIds: places.map(p => p.examId), detail })
 
@@ -247,8 +298,8 @@ export function checkExams(input: PlanInput, plan: ExamPlan): ExamReport {
       const today = own.filter(p => p.date === date).sort((a, b) => a.session - b.session)
       if (today.length > 1) sameDay += group.size
       today.forEach((a, i) => today.slice(i + 1).forEach(b => {
-        if (b.session === a.session + 1) backToBack += group.size
-        if (b.session !== a.session) return
+        if (b.session === clock.last(a) + 1) backToBack += group.size
+        if (!clock.overlap(a, b)) return
         const pair = [a, b].sort((x, y) => (x.examId < y.examId ? -1 : 1))
         const key = pair.map(p => p.examId).join()
         clashes.set(key, { pair, students: (clashes.get(key)?.students ?? 0) + group.size })
@@ -262,9 +313,10 @@ export function checkExams(input: PlanInput, plan: ExamPlan): ExamReport {
   for (const { pair, students } of clashes.values()) report('clash', pair, `${names(pair)}: ${t(`${students} öğrenci`, count(students, 'student'))}`)
   plan.places.forEach((a, i) => {
     for (const b of plan.places.slice(i + 1)) {
-      if (a.date !== b.date || a.session !== b.session) continue
+      if (!clock.overlap(a, b)) continue
       for (const id of a.roomIds) if (b.roomIds.includes(id)) report('room', [a, b], `${rooms.get(id)!.name}: ${names([a, b])}`)
     }
+    if (clock.late(a)) report('late', [a], `${names([a])}: ${clock.text(a).start}–${clock.text(a).end}`)
     const seats = a.roomIds.reduce((sum, id) => sum + seatsIn(plan, rooms.get(id)!.capacity), 0)
     const { students, name } = byId.get(a.examId)!
     if (!a.roomIds.length || students > seats) report('seats', [a], t(`“${name}”: ${students} öğrenci, ${seats} yer`, `“${name}”: ${count(students, 'student')}, ${count(seats, 'seat')}`))
@@ -281,7 +333,7 @@ export function checkExams(input: PlanInput, plan: ExamPlan): ExamReport {
     for (const teacherId of new Set(duties.map(d => d.teacherId))) {
       const own = plan.places.flatMap(p => duties.filter(d => d.teacherId === teacherId && d.examId === p.examId && p.roomIds.includes(d.roomId)).map(() => p))
       own.forEach((a, i) => own.slice(i + 1).forEach(b => {
-        if (slotKey(a) === slotKey(b)) report('twice', [a, b], `${teachers.get(teacherId)}: ${names([a, b])}`)
+        if (clock.overlap(a, b)) report('twice', [a, b], `${teachers.get(teacherId)}: ${names([a, b])}`)
       }))
     }
   }
@@ -301,6 +353,13 @@ export function examObstacles(input: PlanInput, plan: ExamPlan): { problem: stri
     obstacles.push({
       problem: t(`“${s.name}” sınavına ${s.students} öğrenci giriyor, ama bütün salonlarda toplam ${seats} yer var.`, `“${s.name}” has ${count(s.students, 'student')}, but all rooms together have only ${count(seats, 'seat')}.`),
       fix: t('Salon ekle, doluluk oranını artır ya da sınavı böl.', 'Add rooms, use more of their capacity, or split the exam.'),
+    })
+  }
+  const { late } = timing(plan)
+  for (const e of plan.exams.filter(e => plan.sessions.every((_, session) => late({ examId: e.id, session })))) {
+    obstacles.push({
+      problem: t(`“${e.name}” ${e.minutes} dakika sürüyor; hangi oturumda başlarsa başlasın günün son oturumundan sonra bitiyor.`, `“${e.name}” takes ${e.minutes} minutes and ends after the last session of the day, whichever session it starts in.`),
+      fix: t('Süreyi kısalt, son oturumu uzat ya da oturum ekle.', 'Shorten it, extend the last session, or add a session.'),
     })
   }
   const most = plan.dates.length * Math.min(plan.perDay, plan.sessions.length)

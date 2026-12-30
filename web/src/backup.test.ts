@@ -51,7 +51,7 @@ test('a damaged backup is either refused or safe to open', () => {
     parent[key] = [undefined, null, -1, 1e9, 'x', {}, [null]][Math.floor(random() * 7)]
     try {
       const [plan] = readBackup(bytes(JSON.stringify(file)))
-      timetableOf({ ...plan, id: '', updatedAt: 0 })
+      timetableOf(plan)
       diagnose(plan.input)
     } catch (e) {
       expect(e).toBeInstanceOf(FileError)

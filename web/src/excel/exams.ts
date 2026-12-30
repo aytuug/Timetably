@@ -1,6 +1,5 @@
-import { checkExams, dateText, examProblem, type ExamPlace, type ExamPlan } from '../exams/exams'
+import { checkExams, dateText, examProblem, timing, type ExamPlace, type ExamPlan } from '../exams/exams'
 import { count, t } from '../language'
-import { time } from '../logic'
 import type { PlanInput } from '../types'
 import { writeWorkbook, type Cell, type Sheet } from './workbook'
 
@@ -15,7 +14,8 @@ export function examWorkbook(input: PlanInput, plan: ExamPlan) {
   const header = (value: string): Cell => ({ value, style: 'header' })
   const cell = (value: string | number): Cell => ({ value, style: 'cell' })
   const places = [...plan.places].sort((a, b) => a.date.localeCompare(b.date) || a.session - b.session)
-  const when = (p: ExamPlace) => [dateText(p.date), time(plan.sessions[p.session].start), time(plan.sessions[p.session].end)]
+  const { text } = timing(plan)
+  const when = (p: ExamPlace) => [dateText(p.date), text(p).start, text(p).end]
   const rooms = (p: ExamPlace) => p.roomIds.map(id => roomNames.get(id)).join(', ')
   const WHEN = [t('Tarih', 'Date'), t('Başlangıç', 'Start'), t('Bitiş', 'End')]
   const [EXAM, ROOMS, STUDENTS] = [t('Sınav', 'Exam'), t('Salonlar', 'Rooms'), t('Öğrenci', 'Students')]

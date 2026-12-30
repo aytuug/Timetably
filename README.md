@@ -15,10 +15,11 @@ with no server and no accounts, and is available in English and Turkish: https:/
 - **Cümleyle yaz:** "Ayşe Yılmaz pazartesi öğleden sonra gelemez" gibi cümleleri kurala çevirir. Belirli cümle kalıplarını tarayıcıda çözer (yapay zekâ servisi kullanmaz); anlamadığı kelime olursa uygulamaz, söyler
 - **Program:** grup, öğretmen ya da mekâna göre haftalık görünüm; dersler sürüklenerek taşınır, bozulan kurallar hemen görünür
 - **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
+- **Alternatifler:** aynı verilerle en çok altı program saklar, boş saat ve tercihlere göre yan yana karşılaştırır
 - **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
 - **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
-- **Sınavlar:** aynı verilerle vize, final ya da ortak sınav programı. Tarih, oturum ve salonları ayarlar; öğrencinin iki sınavını çakıştırmaz, günlük sınırı aşmaz, büyük sınavları salonlara böler, gözetmenlik görevlerini eşit dağıtır. Excel ve PDF olarak alınır
+- **Sınavlar:** aynı verilerle vize, final ya da ortak sınav programı. Tarih, oturum ve salonları ayarlar; öğrencinin iki sınavını çakıştırmaz, günlük sınırı aşmaz, büyük sınavları salonlara böler, oturumdan kısa ya da uzun sınavları hesaba katar, gözetmenlik görevlerini eşit dağıtır. Excel ve PDF olarak alınır
 - **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
 - **Takvime ekle:** ders ve sınav programı, kişi başına bir takvim dosyası (.ics) olarak iner; telefon ve Google Takvim açar
 - **Türkçe ve İngilizce:** dil tarayıcıya göre seçilir, ayarlardan değişir. İki dildeki Excel dosyaları da açılır; "Cümleyle yaz" yalnızca Türkçedir

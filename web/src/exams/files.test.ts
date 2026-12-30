@@ -10,7 +10,8 @@ import { withDuties } from './duties'
 import { solveExams } from './solve'
 
 const input = university as PlanInput
-const plan = newExamPlan(input, new Date('2026-12-30T10:00:00Z'))
+const fresh = newExamPlan(input, new Date('2026-12-30T10:00:00Z'))
+const plan = { ...fresh, exams: fresh.exams.map((e, i) => (i ? e : { ...e, minutes: 60 })) }
 const solved = withDuties(input, { ...plan, places: solveExams(input, plan, { milliseconds: 1500, repair: false }).places }, true)
 const bytes = (value: unknown) => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value))
 

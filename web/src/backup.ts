@@ -1,9 +1,10 @@
-import { MOST_DAYS, tidyExams, type ExamPlan } from './exams/exams'
+import { MOST_ALTERNATIVES } from './alternatives'
+import { MOST_DAYS, MOST_MINUTES, tidyExams, type ExamPlan } from './exams/exams'
 import { FileError } from './files'
 import { t } from './language'
 import { ADJUSTABLE_RULES, ALL_DAYS, ROOM_TYPES } from './labels'
 import { missing, withoutLeftovers } from './logic'
-import { carryOver, type Plan } from './plan'
+import { carryOver, carryOverAll, type Plan } from './plan'
 import type { Day, Lesson, PlanInput, RoomType } from './types'
 
 /** Complete plans in a file: unlike the Excel workbook it also has the timetable, pinned lessons and rule weights. */
@@ -11,10 +12,10 @@ import type { Day, Lesson, PlanInput, RoomType } from './types'
 const FORMAT = 'timetably'
 const VERSION = 1
 
-export type Restored = Pick<Plan, 'input' | 'lessons' | 'exams'>
+export type Restored = Pick<Plan, 'input' | 'lessons' | 'exams' | 'alternatives' | 'variant'>
 
 export const writeBackup = (plans: Restored[]) =>
-  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons, exams }) => ({ input, lessons, exams })) })
+  JSON.stringify({ format: FORMAT, version: VERSION, plans: plans.map(({ input, lessons, exams, alternatives, variant }) => ({ input, lessons, exams, alternatives, variant })) })
 
 /** Takes nothing in the file for granted: anything odd in a stored plan would break the page each time it is opened. */
 export function readBackup(data: Uint8Array): Restored[] {
@@ -33,6 +34,7 @@ export function readBackup(data: Uint8Array): Restored[] {
         input,
         lessons: carryOver(input, list(plan.lessons, readPlace) as Lesson[]),
         ...(plan.exams !== undefined && { exams: tidyExams(input, readExams(plan.exams)) }),
+        ...readAlternatives(input, plan),
       }
     })
   } catch (e) {
@@ -96,6 +98,21 @@ function date(value: unknown): string {
   return value
 }
 
+function readAlternatives(input: PlanInput, raw: Json): Pick<Plan, 'alternatives' | 'variant'> {
+  if (raw.alternatives === undefined) return {}
+  const variant = text(raw.variant)
+  const alternatives = list(raw.alternatives, a => ({
+    name: text(a.name),
+    lessons: list(a.lessons, l => {
+      check(typeof l.pinned === 'boolean')
+      return { ...readPlace(l), pinned: l.pinned }
+    }) as Lesson[],
+  }))
+  const names = [variant, ...alternatives.map(a => a.name)]
+  check(names.length <= MOST_ALTERNATIVES && new Set(names).size === names.length && names.every(n => /^[A-F]$/.test(n)))
+  return { variant, alternatives: carryOverAll(input, alternatives) }
+}
+
 function readExams(raw: Json): ExamPlan {
   check(raw && typeof raw === 'object')
   const plan: ExamPlan = {
@@ -106,7 +123,9 @@ function readExams(raw: Json): ExamPlan {
     closedRoomIds: list(raw.closedRoomIds, text),
     seating: whole(raw.seating, 1, 100),
     perDay: whole(raw.perDay, 1, MOST_PERIODS),
-    exams: list(raw.exams, e => ({ id: text(e.id), name: text(e.name), sectionIds: list(e.sectionIds, text) })),
+    exams: list(raw.exams, e => ({
+      id: text(e.id), name: text(e.name), sectionIds: list(e.sectionIds, text), ...(e.minutes !== undefined && { minutes: whole(e.minutes, 1, MOST_MINUTES) }),
+    })),
     places: list(raw.places, p => {
       check(typeof p.pinned === 'boolean')
       return {

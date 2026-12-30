@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { t } from './language'
+import { Alternatives } from './AlternativesButton'
+import { openAlternative, stressing, withAlternative, withoutAlternative, type Emphasis } from './alternatives'
 import { writeBackup } from './backup'
 import { DataTab } from './DataTab'
 import { diagnose, type Diagnosis } from './diagnose'
@@ -9,7 +11,7 @@ import { withDuties } from './exams/duties'
 import { ExamTab } from './exams/ExamTab'
 import { errorText } from './labels'
 import { missing, withoutLeftovers } from './logic'
-import { carryOver, timetableOf, withMove, type Plan } from './plan'
+import { carryOver, carryOverAll, timetableOf, withMove, type Plan } from './plan'
 import { Status } from './PlanList'
 import { usePhone } from './media'
 import { DURATIONS, loadSettings, saveSettings } from './settings'
@@ -102,7 +104,8 @@ export function PlanPage({ id }: { id: string }) {
     save(previous)
   }
 
-  function start(before: Plan, repair: boolean) {
+  /** With an emphasis, the result becomes a new alternative instead of replacing the timetable. */
+  function start(before: Plan, repair: boolean, emphasis?: Emphasis) {
     setError(undefined)
     if (tab === 'data') setTab('timetable')
     setSolvingSince(Date.now())
@@ -112,7 +115,7 @@ export function PlanPage({ id }: { id: string }) {
       setPlan(better)
     }
     const common = {
-      input: before.input,
+      input: emphasis ? stressing(before.input, emphasis) : before.input,
       milliseconds: seconds * 1000,
       onDone: () => finish.current?.(),
       onError: (e: unknown) => {
@@ -122,7 +125,7 @@ export function PlanPage({ id }: { id: string }) {
     }
     const stop = tab === 'exams'
       ? startSolvingExams({ ...common, plan: before.exams!, repair, onBetter: ({ places }) => show({ ...before, exams: withDuties(before.input, { ...before.exams!, places }, !repair) }) })
-      : startSolving({ ...common, current: repair ? before.lessons : undefined, onBetter: ({ lessons }) => show({ ...before, lessons }) })
+      : startSolving({ ...common, current: repair ? before.lessons : undefined, onBetter: ({ lessons }) => show(emphasis ? withAlternative(before, lessons) : { ...before, lessons }) })
     finish.current = () => {
       finish.current = undefined
       stop()
@@ -144,7 +147,8 @@ export function PlanPage({ id }: { id: string }) {
   const saveDraft = () => {
     // Pins are set on the timetable, possibly after this draft was begun.
     const input = withoutLeftovers({ ...draft!, name: draft!.name.trim(), pins: plan.input.pins })
-    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons), ...(plan.exams && { exams: withDuties(input, tidyExams(input, plan.exams)) }) })
+    commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons),
+      ...(plan.alternatives && { alternatives: carryOverAll(input, plan.alternatives) }), ...(plan.exams && { exams: withDuties(input, tidyExams(input, plan.exams)) }) })
     setDraft(undefined)
   }
   const duration = (
@@ -238,6 +242,8 @@ export function PlanPage({ id }: { id: string }) {
         </>
       ) : timetable ? (
         <TimetableTab input={plan.input} timetable={timetable} locked={solving} diagnosis={diagnosis!}
+          alternatives={<Alternatives plan={plan} locked={solving || !!draft} seconds={seconds} onCreate={emphasis => start(plan, false, emphasis)}
+            onOpen={name => commit(plan, openAlternative(plan, name))} onRemove={name => commit(plan, withoutAlternative(plan, name))} />}
           onMove={(place, pinned) => commit(plan, withMove(plan, place, pinned))} />
       ) : (
         <p className="empty">

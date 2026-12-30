@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate'
-import { dateOf, daysBetween, isoOf, slotKey, WEEK, type ExamPlace, type ExamPlan } from './exams/exams'
+import { dateOf, daysBetween, isoOf, slotKey, timing, WEEK, type ExamPlace, type ExamPlan } from './exams/exams'
 import { fileName } from './files'
 import { time } from './logic'
 import type { Grid, Lesson } from './types'
@@ -42,7 +42,7 @@ export function lessonEvents(grid: Grid, lessons: Lesson[], term: Term, textsOf:
 
 export const examEvents = (plan: ExamPlan, places: ExamPlace[], kind: string, textsOf: (place: ExamPlace) => Texts): CalendarEvent[] =>
   [...places].sort((a, b) => slotKey(a).localeCompare(slotKey(b))).map(p => ({
-    id: `${kind}-${plan.from}-${p.examId}`, ...textsOf(p), dates: [p.date], ...plan.sessions[p.session],
+    id: `${kind}-${plan.from}-${p.examId}`, ...textsOf(p), dates: [p.date], ...timing(plan).text(p),
   }))
 
 const WEEK_LENGTH = 7 * 24 * 60 * 60 * 1000

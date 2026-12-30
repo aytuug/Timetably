@@ -10,9 +10,12 @@ import { Search, solveExams } from './solve'
 
 const TODAY = new Date('2026-12-30T10:00:00Z')
 const school = highSchool as PlanInput
+/** Every third exam is long and every other third short. */
+const withMinutes = (plan: ExamPlan): ExamPlan => ({ ...plan, exams: plan.exams.map((e, i) => (i % 3 === 2 ? e : { ...e, minutes: i % 3 ? 40 : 150 })) })
 const samples: [string, PlanInput, ExamPlan][] = [
   ['high school', school, newExamPlan(school, TODAY)],
   ['high school with shared exams', school, withSharedExams(newExamPlan(school, TODAY))],
+  ['high school with exams of any length', school, withMinutes(withSharedExams({ ...newExamPlan(school, TODAY), perDay: 3 }))],
   ['university', university as PlanInput, newExamPlan(university as PlanInput, TODAY)],
 ]
 
@@ -83,6 +86,21 @@ test('reports what is wrong', () => {
   expect(three).toMatchObject({ missing: 1, valid: false, sameDay: 20, backToBack: 20 })
 })
 
+test('long exams reach into the next session, short ones leave it alone', () => {
+  const lasting = (minutes: number) => ({ ...plan, seating: 100, exams: plan.exams.map(e => (e.id === '9-A Matematik' ? { ...e, minutes } : e)) })
+  const report = (minutes: number, ...places: ExamPlan['places']) => checkExams(small, { ...lasting(minutes), places })
+  const pair = [at('9-A Matematik', 0, 'S'), at('9-A Fizik', 1, 'S')]
+  expect(report(120, ...pair)).toMatchObject({ violations: [], backToBack: 20 })
+  expect(report(121, ...pair).violations.map(v => v.rule)).toEqual(['clash', 'room'])
+  expect(report(121, pair[0], at('9-A Fizik', 2, 'S'))).toMatchObject({ violations: [], backToBack: 20 })
+  expect(report(40, at('9-A Matematik', 3, 'S')).violations).toEqual([])
+  expect(report(91, at('9-A Matematik', 3, 'S')).violations).toMatchObject([{ rule: 'late', detail: '“9-A Matematik”: 15:30–17:01' }])
+  expect(withPlace(small, { ...lasting(150), places: [pair[1]] }, { examId: '9-A Matematik', date: plan.dates[0], session: 0, pinned: true }).places[1].roomIds).toEqual(['R'])
+  expect(examObstacles(small, lasting(480))).toEqual([])
+  expect(examObstacles(small, lasting(481)).map(o => o.problem)).toEqual([expect.stringContaining('481 dakika')])
+  expect(withSharedExams(lasting(60)).exams[0]).toMatchObject({ name: '9. sınıf Matematik', minutes: 60 })
+})
+
 test('parallel classes share exams, and a lesson is in one exam only', () => {
   const shared = withSharedExams({ ...plan, places: [at('9-A Matematik', 0, 'S'), at('Koro', 1, 'R')] })
   expect(shared.exams.map(e => [e.name, e.sectionIds.length])).toEqual([['9. sınıf Matematik', 2], ['9-A Fizik', 1], ['Koro', 1]])
@@ -114,6 +132,14 @@ test('leftovers of deleted things are dropped', () => {
   expect(tidy.exams.map(e => e.id)).toEqual(['9-A Matematik', '9-B Matematik'])
   expect(tidy.places).toEqual([at('9-A Matematik', 0, 'S')])
   expect(tidy.closedRoomIds).toEqual([])
+})
+
+test('nobody watches over a long exam and another one at the same time', () => {
+  const base = withMinutes(withSharedExams({ ...newExamPlan(school, TODAY), perDay: 3 }))
+  const solved = withDuties(school, { ...base, places: solveExams(school, base, { milliseconds: 2000, repair: false }).places }, true)
+  expect(checkExams(school, solved).violations).toEqual([])
+  const loads = school.teachers.map(x => solved.duties!.filter(d => d.teacherId === x.id).length)
+  expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(2)
 })
 
 describe('invigilators', () => {

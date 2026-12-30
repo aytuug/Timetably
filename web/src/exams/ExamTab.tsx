@@ -9,8 +9,8 @@ import { PrintButton } from '../Print'
 import type { Period, PlanInput } from '../types'
 import { withDuties } from './duties'
 import {
-  checkExams, dateText, daysBetween, EXAM_RULES, examObstacles, examProblem, isWeekend, missingForExams, MOST_DAYS, newExamPlan, NO_INVIGILATION, seatsIn, slotKey, staffAt,
-  tidyExams, withPlace, withSection, withSharedExams, type Duty, type ExamPlace, type ExamPlan, type ExamReport, type Invigilation, type Sitting,
+  checkExams, dateText, daysBetween, EXAM_RULES, examObstacles, examProblem, isWeekend, missingForExams, MOST_DAYS, MOST_MINUTES, newExamPlan, NO_INVIGILATION, seatsIn, staffDuring,
+  tidyExams, timing, withPlace, withSection, withSharedExams, type Duty, type ExamPlace, type ExamPlan, type ExamReport, type Invigilation, type Sitting,
 } from './exams'
 
 type Props = { input: PlanInput; plan: ExamPlan; locked: boolean; onChange: (plan: ExamPlan, afresh?: boolean) => void }
@@ -73,13 +73,13 @@ export function ExamTab({ plan, report, ...rest }: Omit<Props, 'plan'> & { plan?
 }
 
 /** Takes over what was typed when the field is left, so that not every letter is a step to undo. */
-function Field({ value, onSave, ...rest }: { value: string; onSave: (value: string) => void } & Omit<React.ComponentProps<'input'>, 'value' | 'defaultValue'>) {
+function Field({ value, optional, onSave, ...rest }: { value: string; /** May be left empty. */ optional?: boolean; onSave: (value: string) => void } & Omit<React.ComponentProps<'input'>, 'value' | 'defaultValue'>) {
   return (
     <input key={value} {...rest} defaultValue={value}
       onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
       onBlur={e => {
         const typed = e.target.value.trim()
-        if (typed && typed !== value && e.target.validity.valid) onSave(typed)
+        if ((typed || (optional && !e.target.validity.badInput)) && typed !== value && e.target.validity.valid) onSave(typed)
         else e.target.value = value
       }} />
   )
@@ -120,7 +120,7 @@ function Setup({ input, plan, onChange }: Props) {
         ))}
       </div>
       <h2>{t('Oturumlar', 'Sessions')}</h2>
-      <p className="hint">{t('Her sınav bir oturumu doldurur.', 'Every exam takes up one session.')}</p>
+      <p className="hint">{t('Sınavlar oturumun başında başlar ve oturum boyunca sürer. Süresi farklı olanlara Sınav listesi bölümünde ayrı süre yazılabilir.', 'Exams begin with their session and last as long as it does. Those that take more or less time can have their own duration in the list of exams.')}</p>
       <ul className="sessions">
         {plan.sessions.map((s, i) => (
           <li key={i}>
@@ -209,12 +209,15 @@ function List({ input, plan, onChange }: Props) {
   const examined = new Set(plan.exams.flatMap(e => e.sectionIds))
   const left = input.sections.filter(s => !examined.has(s.id))
   const shared = withSharedExams(plan)
-  const columns = [t('Sınav', 'Exam'), t('Dersler', 'Lessons'), t('Öğrenci', 'Students')]
+  const columns = [t('Sınav', 'Exam'), t('Süre (dk)', 'Minutes'), t('Dersler', 'Lessons'), t('Öğrenci', 'Students')]
+  const setMinutes = (id: string, minutes: number) => onChange({
+    ...plan, exams: plan.exams.map(({ minutes: old, ...e }) => (e.id === id ? { ...e, ...(minutes && { minutes }) } : { ...e, ...(old && { minutes: old }) })),
+  })
   return (
     <>
       <p className="hint">{t('Sınavı olmayan dersleri listeden sil. Aynı sınava giren dersleri tek sınavda birleştir.', 'Delete lessons without an exam from the list. Combine lessons that take the same exam into one.')} {input.enrollments.length
         ? t('Öğrenci sayısı, derslere kayıtlı öğrencilerden hesaplanır.', 'The number of students follows from the enrollments.')
-        : t('Öğrenci sayısı, Veriler sekmesinde o derse giren grupların toplamıdır.', 'The number of students is the sum of the groups that attend the lesson, as entered on the Data tab.')}</p>
+        : t('Öğrenci sayısı, Veriler sekmesinde o derse giren grupların toplamıdır.', 'The number of students is the sum of the groups that attend the lesson, as entered on the Data tab.')} {t('Süresi boş olan sınav oturum boyunca sürer; oturumdan uzun olan sonraki oturuma taşar.', 'Without minutes, an exam lasts as long as its session; a longer one goes on into the next session.')}</p>
       <div className="actions">
         {shared.exams.length < plan.exams.length && (
           <button onClick={() => onChange(shared)}>{t('Şubelere ortak sınav yap', 'Share exams between parallel classes')} ({plan.exams.length} → {shared.exams.length})</button>
@@ -234,6 +237,10 @@ function List({ input, plan, onChange }: Props) {
                 onSave={name => onChange({ ...plan, exams: plan.exams.map(e => (e.id === exam.id ? { ...e, name } : e)) })} />
             </Cell>
             <Cell label={columns[1]}>
+              <Field type="number" optional min={5} max={MOST_MINUTES} step={5} aria-label={t(`${exam.name}: süre (dakika)`, `${exam.name}: minutes`)} placeholder={t('oturum', 'session')}
+                value={String(exam.minutes ?? '')} onSave={v => setMinutes(exam.id, +v)} />
+            </Cell>
+            <Cell label={columns[2]}>
               <details open={choosing === exam.id} onToggle={e => {
                 if (e.currentTarget.open) setChoosing(exam.id)
                 else if (choosing === exam.id) setChoosing(undefined)
@@ -242,7 +249,7 @@ function List({ input, plan, onChange }: Props) {
                 {choosing === exam.id && <Lessons {...{ input, plan, onChange, exam }} />}
               </details>
             </Cell>
-            <Cell label={columns[2]}>
+            <Cell label={columns[3]}>
               <span>{exam.students}</span>
               {!input.enrollments.length && exam.groupIds.length > 1 && <span className="sum"> = {exam.groupIds.map(id => `${groups.get(id)!.name} (${groups.get(id)!.size})`).join(' + ')}</span>}
               {!exam.students && <span className="warning"> {t('Bu derse giren grup yok.', 'No group attends this lesson.')}</span>}
@@ -281,6 +288,7 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
   const { sittings, groups } = useMemo(() => examProblem(input, plan), [input, plan])
   const byId = new Map(sittings.map(s => [s.id, s]))
   const rooms = new Map(input.rooms.map(r => [r.id, r]))
+  const clock = timing(plan)
   const troubled = new Set(report.violations.flatMap(v => v.examIds))
 
   const duties = plan.invigilation?.perRoom ? plan.duties ?? [] : []
@@ -382,6 +390,7 @@ function Calendar({ input, plan, report, locked, onChange }: Props & { report: E
                             }}
                             onDragEnd={() => setDraggedId(undefined)}>
                             <strong>{byId.get(p.examId)!.name}</strong>
+                            {byId.get(p.examId)!.minutes && <span>{clock.text(p).start}–{clock.text(p).end}</span>}
                             <span title={roomNames(p)}>{roomNames(p)}</span>
                             {p.pinned && <i role="img" aria-label={t('Sabit', 'Pinned')} title={t('Sabit: yeniden çözünce yerinde kalır', 'Pinned: stays in place when solving again')}>📌</i>}
                           </button>
@@ -471,14 +480,15 @@ function Details({ input, plan, place, exam, locked, troubleAt, onChange, move, 
   move: (examId: string, date: string, session: number) => void
   onClose: () => void
 }) {
-  const taken = new Set(plan.places.filter(p => p !== place && p.date === place.date && p.session === place.session).flatMap(p => p.roomIds))
+  const clock = timing(plan)
+  const taken = new Set(plan.places.filter(p => p !== place && clock.overlap(p, place)).flatMap(p => p.roomIds))
   const seats = place.roomIds.reduce((sum, id) => sum + seatsIn(plan, input.rooms.find(r => r.id === id)!.capacity), 0)
   const rooms = input.rooms.filter(r => !plan.closedRoomIds.includes(r.id) || place.roomIds.includes(r.id))
   const perRoom = plan.invigilation?.perRoom ?? 0
   const duties = plan.duties ?? []
-  const now = new Set(plan.places.filter(p => slotKey(p) === slotKey(place)).map(p => p.examId))
+  const now = new Set(plan.places.filter(p => clock.overlap(p, place)).map(p => p.examId))
   const onDuty = new Set(duties.filter(d => now.has(d.examId)).map(d => d.teacherId))
-  const staff = new Set(staffAt(input, plan).get(slotKey(place)))
+  const staff = new Set(staffDuring(input, plan, place.date, clock.span(place).start, clock.span(place).end))
   const names: ReactNode = exam.sectionIds.map(id => input.sections.find(s => s.id === id)!.name).join(', ')
   return (
     <section className="details" aria-label={t('Seçili sınav', 'Selected exam')}>
@@ -486,7 +496,7 @@ function Details({ input, plan, place, exam, locked, troubleAt, onChange, move, 
         <h2>{exam.name}</h2>
         <button className="quiet" onClick={onClose}>{t('Kapat', 'Close')}</button>
       </div>
-      <p>{names}</p>
+      <p>{names}{exam.minutes && <><br />{clock.text(place).start}–{clock.text(place).end} ({t(`${exam.minutes} dakika`, count(exam.minutes, 'minute'))})</>}</p>
       <label>
         {t('Zaman', 'Time')}
         <select disabled={locked} value={`${place.date} ${place.session}`} onChange={e => {
@@ -567,10 +577,10 @@ function Agenda({ input, plan, name, places, sittings, roomNames }: {
         <thead><tr><th>{t('Tarih', 'Date')}</th><th>{t('Saat', 'Time')}</th><th>{t('Sınav', 'Exam')}</th><th>{t('Salonlar', 'Rooms')}</th><th>{t('Öğrenci', 'Students')}</th></tr></thead>
         <tbody>
           {sorted.map(p => {
-            const session = plan.sessions[p.session]
+            const { start, end } = timing(plan).text(p)
             return (
               <tr key={p.examId}>
-                <td>{dateText(p.date)}</td><td>{time(session.start)}–{time(session.end)}</td><td><strong>{sittings.get(p.examId)!.name}</strong></td>
+                <td>{dateText(p.date)}</td><td>{start}–{end}</td><td><strong>{sittings.get(p.examId)!.name}</strong></td>
                 <td>{roomNames(p)}</td><td>{sittings.get(p.examId)!.students}</td>
               </tr>
             )
