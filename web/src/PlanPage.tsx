@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { writeBackup } from './backup'
 import { DataTab } from './DataTab'
 import { diagnose, type Diagnosis } from './diagnose'
@@ -7,6 +7,9 @@ import { errorText } from './labels'
 import { missing, withoutLeftovers } from './logic'
 import { carryOver, timetableOf, withMove, type Plan } from './plan'
 import { Status } from './PlanList'
+import { usePhone } from './media'
+import { DURATIONS, loadSettings, saveSettings } from './settings'
+import { SettingsButton } from './SettingsButton'
 import { startSolving } from './solver/run'
 import { ChangedElsewhereError, loadPlan, savePlan } from './store'
 import { TimetableTab } from './TimetableTab'
@@ -20,9 +23,10 @@ export function PlanPage({ id }: { id: string }) {
   const [draft, setDraft] = useState<PlanInput>()
   const [past, setPast] = useState<Plan[]>([])
   const [tab, setTab] = useState<'timetable' | 'data'>('timetable')
-  const [seconds, setSeconds] = useState(30)
+  const [seconds, setSeconds] = useState(() => loadSettings().seconds)
   const [error, setError] = useState<string>()
   const [solvingSince, setSolvingSince] = useState<number>()
+  const phone = usePhone()
   /** Ends the current run and saves what it found. */
   const finish = useRef<() => void>(undefined)
   /** Saves follow one another, each based on the outcome of the one before. */
@@ -136,21 +140,38 @@ export function PlanPage({ id }: { id: string }) {
     commit(plan, { ...plan, input, lessons: carryOver(input, plan.lessons) })
     setDraft(undefined)
   }
+  const duration = (
+    <select aria-label="Çözme süresi" value={seconds} onChange={e => setSeconds(saveSettings({ seconds: +e.target.value }).seconds)}>
+      {Object.entries(DURATIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  )
   const cannotStart = !!draft || !plan.input.sections.length
+
+  const startAfresh = timetable && (
+    <button disabled={cannotStart} title={draft ? 'Önce verileri kaydet' : 'Sabit dersler dışında her şeyi yeniden dizer.'}
+      onClick={() => start(plan, false)}>Baştan oluştur</button>
+  )
+  const toExcel = timetable && (
+    <button onClick={async () =>
+      download(plan.input.name, (await import('./excel/timetable')).timetableWorkbook(plan.input, timetable))}>
+      Excel indir
+    </button>
+  )
 
   return (
     <div className="plan">
       <header className="bar">
         <a href="#/" onClick={e => {
           if (draft && !confirm('Kaydedilmemiş değişiklikler silinsin mi?')) e.preventDefault()
-        }}>Tüm planlar</a>
+        }}>{phone ? '‹ Planlar' : 'Tüm planlar'}</a>
         <h1>{plan.input.name}</h1>
         <Status timetable={timetable} solving={solving} />
         <nav>
           <button aria-current={tab === 'timetable'} onClick={() => setTab('timetable')}>Program</button>
           <button aria-current={tab === 'data'} onClick={() => setTab('data')}>Veriler{draft && ' •'}</button>
         </nav>
-        <div className="actions">
+        <SettingsButton />
+        {!(phone && draft) && <div className="actions toolbar">
           {solving ? (
             <>
               <Countdown since={solvingSince} seconds={seconds} />
@@ -159,37 +180,31 @@ export function PlanPage({ id }: { id: string }) {
           ) : (
             <>
               {past.length > 0 && !draft && <button onClick={undo}>Geri al</button>}
-              <select aria-label="Çözme süresi" value={seconds} onChange={e => setSeconds(+e.target.value)}>
-                <option value={10}>10 saniye</option>
-                <option value={30}>30 saniye</option>
-                <option value={120}>2 dakika</option>
-                <option value={600}>10 dakika</option>
-              </select>
-              {timetable && (
-                <button disabled={cannotStart} title={draft ? 'Önce verileri kaydet' : 'Sabit dersler dışında her şeyi yeniden dizer.'}
-                  onClick={() => start(plan, false)}>Baştan oluştur</button>
-              )}
+              {!phone && duration}
+              {!phone && startAfresh}
               <button className="primary" disabled={cannotStart}
                 title={draft ? 'Önce verileri kaydet' : timetable && 'Olabildiğince az dersi taşıyarak düzeltir.'}
                 onClick={() => start(plan, !!timetable)}>
                 {timetable ? 'Az değiştirerek iyileştir' : 'Program oluştur'}
               </button>
+              {!phone && toExcel}
+              {phone && (
+                <More>
+                  <label className="field">Çözme süresi{duration}</label>
+                  {startAfresh}
+                  {toExcel}
+                </More>
+              )}
             </>
           )}
-          {timetable && !solving && (
-            <button onClick={async () =>
-              download(plan.input.name, (await import('./excel/timetable')).timetableWorkbook(plan.input, timetable))}>
-              Excel indir
-            </button>
-          )}
-        </div>
+        </div>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       {!draft && diagnosis!.obstacles.length > 0 && <Obstacles diagnosis={diagnosis!} />}
 
       {tab === 'data' ? (
         <>
-          <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving}
+          <DataTab saved={plan.input} input={draft ?? plan.input} onChange={setDraft} disabled={solving} guided={!timetable}
             onBackup={() => download(`${plan.input.name} - Yedek`, writeBackup([plan]), 'json')} />
           {draft && (
             <div className="savebar">
@@ -215,6 +230,28 @@ export function PlanPage({ id }: { id: string }) {
         </p>
       )}
     </div>
+  )
+}
+
+/** A menu for what does not fit on a small screen. */
+function More({ children }: { children: ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (!menu.current?.contains(e.target as Node) || (e as KeyboardEvent).key === 'Escape') menu.current?.removeAttribute('open')
+    }
+    addEventListener('pointerdown', close)
+    addEventListener('keydown', close)
+    return () => {
+      removeEventListener('pointerdown', close)
+      removeEventListener('keydown', close)
+    }
+  }, [])
+  return (
+    <details ref={menu} className="more">
+      <summary>Diğer</summary>
+      <div onClick={e => (e.target as Element).closest('button') && menu.current?.removeAttribute('open')}>{children}</div>
+    </details>
   )
 }
 

@@ -6,6 +6,7 @@ import { ImportButton, readExcel } from './ImportButton'
 import { errorText } from './labels'
 import { EMPTY_PLAN } from './logic'
 import { timetableOf, type Plan } from './plan'
+import { SettingsButton } from './SettingsButton'
 import { createPlan, deletePlan, listPlans } from './store'
 import type { PlanInput, Timetable } from './types'
 
@@ -48,6 +49,7 @@ export function PlanList() {
   return (
     <main className="list">
       <header>
+        <SettingsButton />
         <h1>Timetably</h1>
         <p className="tagline">Üniversiteler ve okullar için ücretsiz ders programı oluşturucu</p>
         <p>

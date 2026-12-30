@@ -14,6 +14,7 @@ tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 - **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
 - **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
+- **Telefon ve ayarlar:** telefonda gün gün görünüm; açık ve koyu görünüm, dört renk teması, üç yazı boyutu
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
 
 Planlar yalnızca o tarayıcıda (IndexedDB) saklanır; site verileri silinirse planlar da silinir. Bu yüzden ara sıra yedek almak gerekir.

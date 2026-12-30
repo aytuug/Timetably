@@ -1,7 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
-import { DAYS, RULES } from './labels'
+import { DAYS, RULES, SHORT_DAYS } from './labels'
+import { usePhone } from './media'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
 
 type View = 'group' | 'teacher' | 'room'
@@ -15,7 +16,10 @@ type Props = {
   onMove: (place: Pin, pinned: boolean) => void
 }
 
-export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Props) {
+export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMoved }: Props) {
+  const phone = usePhone()
+  /** Small screens show one day at a time, unless asked for the whole week. */
+  const [chosenDay, setChosenDay] = useState<Day | 'week'>()
   const [view, setView] = useState<View>('group')
   const [chosen, setChosen] = useState<Partial<Record<View, string>>>({})
   const [selectedId, setSelectedId] = useState<string>()
@@ -44,8 +48,17 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
   const selected = timetable.lessons.find(l => l.id === selectedId)
   const dragged = timetable.lessons.find(l => l.id === draggedId)
   const { grid } = input
+  const day = chosenDay === 'week' || (chosenDay && grid.days.includes(chosenDay)) ? chosenDay : grid.days[0]
+  const days = phone && day !== 'week' ? [day] : grid.days
+
+  const follow = (to: Day) => day !== 'week' && setChosenDay(to)
+  const onMove: Props['onMove'] = (place, pinned) => {
+    follow(place.day)
+    onMoved(place, pinned)
+  }
 
   function show(lesson: Lesson) {
+    follow(lesson.day)
     setSelectedId(lesson.id)
     if (!ownersOf(lesson, view).includes(owner ?? '')) {
       setChosen({ ...chosen, [view]: ownersOf(lesson, view)[0] })
@@ -70,12 +83,20 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
             {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
+        {phone && (
+          <div className="days" role="group" aria-label="Gün">
+            {grid.days.map(d => (
+              <button key={d} aria-pressed={d === day} aria-label={DAYS[d]} onClick={() => setChosenDay(d)}>{SHORT_DAYS[d]}</button>
+            ))}
+            <button aria-pressed={day === 'week'} onClick={() => setChosenDay('week')}>Hafta</button>
+          </div>
+        )}
         <div className="scroll">
           <div className={`week ${dragged ? 'dragging' : ''}`} style={{
-            gridTemplateColumns: `4.5rem repeat(${grid.days.length}, minmax(8rem, 1fr))`,
+            gridTemplateColumns: `4.5rem repeat(${days.length}, minmax(8rem, 1fr))`,
             gridTemplateRows: `auto repeat(${grid.periods.length}, 4rem)`,
           }}>
-            {grid.days.map((day, d) => (
+            {days.map((day, d) => (
               <div key={day} className="day" style={{ gridArea: `1 / ${d + 2}` }}>{DAYS[day]}</div>
             ))}
             {grid.periods.map((period, p) => (
@@ -83,7 +104,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
                 {time(period.start)}<span>{time(period.end)}</span>
               </div>
             ))}
-            {grid.days.map((day, d) => grid.periods.map((_, p) => {
+            {days.map((day, d) => grid.periods.map((_, p) => {
               const broken = dragged && brokenRules(input, timetable, dragged, day, p, roomFor(input, timetable, dragged, day, p))
               return (
                 <div key={day + p} data-slot={`${day}-${p}`} style={{ gridArea: `${p + 2} / ${d + 2}` }}
@@ -96,12 +117,12 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
                   }} />
               )
             }))}
-            {grid.days.flatMap((day, d) => sideBySide(visible.filter(l => l.day === day)).map(({ lesson, lane, lanes }) => {
+            {days.flatMap((day, d) => sideBySide(visible.filter(l => l.day === day)).map(({ lesson, lane, lanes }) => {
               const problems = problemsByLesson.get(lesson.id)
               const details = (['teacher', 'group', 'room'] as View[]).filter(v => v !== view)
               const end = Math.min(lesson.period + lesson.duration, grid.periods.length)
               return (
-                <button key={lesson.id} data-lesson={lesson.id} draggable={!locked}
+                <button key={lesson.id} data-lesson={lesson.id} draggable={!locked && !phone}
                   className={`lesson ${problems ? 'bad' : ''} ${lesson.id === selectedId ? 'selected' : ''}`}
                   title={problems && [...problems].map(r => RULES[r] ?? r).join('\n')}
                   style={{
@@ -133,7 +154,10 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
       <aside>
         {selected && (
           <section className="details" aria-label="Seçili ders">
-            <h2>{sectionOf(selected).name}</h2>
+            <div className="title">
+              <h2>{sectionOf(selected).name}</h2>
+              <button className="quiet" onClick={() => setSelectedId(undefined)}>Kapat</button>
+            </div>
             <p>
               {names.teacher.get(sectionOf(selected).teacherId)}<br />
               {selected.groupIds.map(id => names.group.get(id)).join(', ')} ({selected.studentCount} öğrenci)
@@ -190,7 +214,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove }: Pr
               <p className="hint">Sayılar ceza puanıdır; küçük olan daha iyidir.</p>
             </>
           )}
-          {!selected && <p className="hint">Taşımak için bir dersi sürükle ya da üzerine tıkla. Taşınan ders sabitlenir.</p>}
+          {!selected && <p className="hint">{phone ? 'Taşımak için derse dokun.' : 'Taşımak için bir dersi sürükle ya da üzerine tıkla.'} Taşınan ders sabitlenir.</p>}
         </section>
       </aside>
     </div>

@@ -11,6 +11,9 @@ export const DAYS: Record<Day, string> = {
   SATURDAY: 'Cumartesi',
   SUNDAY: 'Pazar',
 }
+export const SHORT_DAYS: Record<Day, string> = {
+  MONDAY: 'Pzt', TUESDAY: 'Sal', WEDNESDAY: 'Çar', THURSDAY: 'Per', FRIDAY: 'Cum', SATURDAY: 'Cmt', SUNDAY: 'Paz',
+}
 export const ALL_DAYS = Object.keys(DAYS) as Day[]
 
 export const ROOM_TYPES: Record<RoomType, string> = {

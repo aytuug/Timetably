@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { HowItWorks } from './About'
 import { PlanList } from './PlanList'
 import { PlanPage } from './PlanPage'
+import { loadSettings, showSettings } from './settings'
 import './style.css'
 
+showSettings(loadSettings())
 
 function App() {
   const [address, setAddress] = useState(location.hash)
