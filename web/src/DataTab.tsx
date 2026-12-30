@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { DEFAULT_WEIGHTS, weightOf } from './solver/evaluate'
-import type { Grid, PlanInput, RoomType, Section, Slot, Teacher, Weight } from './types'
+import type { Day, Grid, PlanInput, RoomType, Section, Slot, Teacher, Weight } from './types'
 import { download } from './files'
 import { ImportButton, readExcel } from './ImportButton'
 import { ADJUSTABLE_RULES, ALL_DAYS, DAYS, ROOM_TYPES, RULES, SHORT_DAYS } from './labels'
@@ -166,6 +166,83 @@ function Count({ value, label, onChange }: { value: number; label: string; onCha
   )
 }
 
+/** A number that may be left out. */
+function Optional({ value, label, min = 1, max, placeholder = 'Sınır yok', onChange }: {
+  value?: number | null
+  label: string
+  min?: number
+  max: number
+  placeholder?: string
+  onChange: (value: number | null) => void
+}) {
+  return (
+    <input type="number" min={min} max={max} inputMode="numeric" aria-label={label} placeholder={placeholder} value={value ?? ''}
+      onChange={e => onChange(e.target.value === '' ? null : Math.min(max, Math.max(min, Math.trunc(+e.target.value))))} />
+  )
+}
+
+/** A week in which the forbidden periods can be marked; a day's name marks the whole day. */
+function Availability({ title, grid, slots, words, onChange }: {
+  title: string
+  grid: Grid
+  slots: Slot[]
+  words: [free: string, forbidden: string]
+  onChange: (slots: Slot[]) => void
+}) {
+  const phone = usePhone()
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const has = (day: Day, period: number) => slots.some(s => s.day === day && s.period === period)
+  const without = (day: Day) => slots.filter(s => s.day !== day)
+  const week = () => (
+    <table className="availability">
+      <thead><tr><th />{grid.periods.map((p, i) => <th key={i}>{time(p.start)}</th>)}</tr></thead>
+      <tbody>
+        {grid.days.map(day => {
+          const all = grid.periods.every((_, period) => has(day, period))
+          return (
+            <tr key={day}>
+              <th scope="row">
+                <button className="day-name" title="Bütün günü işaretle" aria-label={`${DAYS[day]}: bütün gün`} aria-pressed={all}
+                  onClick={() => onChange(all ? without(day) : [...without(day), ...grid.periods.map((_, period) => ({ day, period }))])}>
+                  {phone ? SHORT_DAYS[day] : DAYS[day]}
+                </button>
+              </th>
+              {grid.periods.map((p, period) => {
+                const marked = has(day, period)
+                return (
+                  <td key={period}>
+                    <button aria-pressed={marked} aria-label={`${DAYS[day]} ${time(p.start)}: ${marked ? words[1] : 'uygun'}`}
+                      onClick={() => onChange(marked
+                        ? slots.filter(s => s.day !== day || s.period !== period)
+                        : [...slots, { day, period }])}>{marked ? '✕' : ''}</button>
+                  </td>
+                )
+              })}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+  if (phone) return week()
+  return (
+    <>
+      <button popoverTarget={id}>{slots.length ? `${slots.length} saat ${words[1]}` : words[0]}</button>
+      <div id={id} popover="auto" className="slots" onToggle={e => setOpen(e.newState === 'open')}>
+        {open && (
+          <>
+            <h2>{title}</h2>
+            <p className="hint">Uygun olmayan saatleri işaretle. Günün adına basınca bütün gün işaretlenir.</p>
+            {week()}
+            <button className="primary" popoverTarget={id} popoverTargetAction="hide">Tamam</button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
 function General({ input, onChange }: Props) {
   const { grid } = input
   const setGrid = (patch: Partial<Grid>) => onChange({ ...input, grid: { ...grid, ...patch } })
@@ -221,54 +298,51 @@ function General({ input, onChange }: Props) {
           setGrid({ periods: [...grid.periods, { start: `${hour}:00`, end: `${hour}:50` }] })
         }}>Ders saati ekle</button>
       )}
+      <h2>Günlük sınırlar</h2>
+      <p className="hint">İstersen boş bırak. Bir öğretmenin sınırı farklıysa Öğretmenler bölümünde ayrıca yazabilirsin.</p>
+      <div className="limits">
+        <label className="field">
+          Öğretmen günde en çok kaç saat
+          <Optional label="Öğretmen günde en çok kaç saat" max={24} value={input.limits?.teacherHours}
+            onChange={teacherHours => onChange({ ...input, limits: { ...input.limits, teacherHours } })} />
+        </label>
+        <label className="field">
+          Öğrenci günde en çok kaç saat
+          <Optional label="Öğrenci günde en çok kaç saat" max={24} value={input.limits?.groupHours}
+            onChange={groupHours => onChange({ ...input, limits: { ...input.limits, groupHours } })} />
+        </label>
+      </div>
     </>
   )
 }
 
-const briefly = (t: Teacher) => (t.unavailable.length ? `${t.unavailable.length} saat gelemiyor` : 'Her saat müsait')
+const briefly = (t: Teacher) => [
+  t.unavailable.length ? `${t.unavailable.length} saat gelemiyor` : 'Her saat müsait',
+  t.maxHours && `günde en çok ${t.maxHours} saat`,
+  t.freeDays && `${t.freeDays} boş gün`,
+].filter(Boolean).join(' · ')
 
 function Teachers({ input, onChange }: Props) {
-  const [open, setOpen] = useState<string>()
-  const phone = usePhone()
   const { grid, teachers } = input
-  const set = (id: string, patch: object) => onChange({ ...input, teachers: change(teachers, id, patch) })
-  const has = (slots: Slot[], slot: Slot) => slots.some(s => s.day === slot.day && s.period === slot.period)
+  const set = (id: string, patch: Partial<Teacher>) => onChange({ ...input, teachers: change(teachers, id, patch) })
   return (
-    <Rows rows={teachers} columns={['Ad', 'Gelemediği saatler']} add="Öğretmen ekle" brief={briefly}
+    <Rows rows={teachers} columns={['Ad', 'Gelemediği saatler', 'Günde en çok saat', 'Haftada boş gün']} add="Öğretmen ekle" brief={briefly}
       onAdd={() => onChange({ ...input, teachers: [{ id: newId(), name: '', unavailable: [] }, ...teachers] })}
       onRemove={row => onChange({ ...input, teachers: teachers.filter(t => t !== row) })}>
       {teacher => (
         <>
           <Name row={teacher} onChange={name => set(teacher.id, { name })} />
           <Cell label="Gelemediği saatler">
-            {!phone && <button aria-expanded={open === teacher.id} onClick={() => setOpen(open === teacher.id ? undefined : teacher.id)}>
-              {briefly(teacher)}
-            </button>}
-            {(phone || open === teacher.id) && (
-              <table className="availability">
-                <thead><tr><th />{grid.periods.map((p, i) => <th key={i}>{time(p.start)}</th>)}</tr></thead>
-                <tbody>
-                  {grid.days.map(day => (
-                    <tr key={day}>
-                      <th scope="row">{phone ? SHORT_DAYS[day] : DAYS[day]}</th>
-                      {grid.periods.map((p, period) => {
-                        const away = has(teacher.unavailable, { day, period })
-                        return (
-                          <td key={period}>
-                            <button aria-pressed={away} aria-label={`${DAYS[day]} ${time(p.start)}: ${away ? 'gelemiyor' : 'müsait'}`}
-                              onClick={() => set(teacher.id, {
-                                unavailable: away
-                                  ? teacher.unavailable.filter(s => s.day !== day || s.period !== period)
-                                  : [...teacher.unavailable, { day, period }],
-                              })}>{away ? '✕' : ''}</button>
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <Availability title={`${teacher.name || 'Öğretmen'}: gelemediği saatler`} grid={grid} slots={teacher.unavailable} words={['Her saat müsait', 'gelemiyor']}
+              onChange={unavailable => set(teacher.id, { unavailable })} />
+          </Cell>
+          <Cell label="Günde en çok saat">
+            <Optional label="Günde en çok saat" max={24} value={teacher.maxHours}
+              placeholder={input.limits?.teacherHours ? `Genel: ${input.limits.teacherHours}` : undefined}
+              onChange={maxHours => set(teacher.id, { maxHours })} />
+          </Cell>
+          <Cell label="Haftada boş gün">
+            <Optional label="Haftada boş gün" min={0} max={7} placeholder="Yok" value={teacher.freeDays} onChange={freeDays => set(teacher.id, { freeDays })} />
           </Cell>
         </>
       )}
@@ -354,6 +428,7 @@ function Sections({ input, onChange }: Props) {
   const set = (id: string, patch: Partial<Section>) => onChange({ ...input, sections: change(sections, id, patch) })
   const columns = ['Ad', 'Öğretmen', 'Haftalık saatler', 'Mekân türü', 'Tercih edilen mekân']
   if (!input.enrollments.length) columns.push('Gruplar')
+  columns.push('Olamayacağı saatler')
   return (
     <>
       <p className="hint">Haftalık saatler: 2+2+1 yazarsan ders haftada iki kez ikişer, bir kez bir saat yapılır.</p>
@@ -399,6 +474,10 @@ function Sections({ input, onChange }: Props) {
                 </details>
               </Cell>
             )}
+            <Cell label="Olamayacağı saatler">
+              <Availability title={`${section.name || 'Ders'}: olamayacağı saatler`} grid={input.grid} slots={section.unavailable ?? []} words={['Her saat olabilir', 'olamaz']}
+                onChange={unavailable => set(section.id, { unavailable })} />
+            </Cell>
           </>
         )}
       </Rows>
@@ -419,7 +498,7 @@ function Rules({ input, onChange }: Props) {
         <tbody>
           {ADJUSTABLE_RULES.map(rule => {
             const weight = weightOf(input, rule)
-            const usual = DEFAULT_WEIGHTS[rule].soft
+            const usual = DEFAULT_WEIGHTS[rule].soft || 50
             return (
               <tr key={rule}>
                 <th scope="row">{RULES[rule]}</th>
@@ -442,7 +521,7 @@ function Rules({ input, onChange }: Props) {
         </tbody>
       </table>
       <h2>Her zaman geçerli olanlar</h2>
-      <p>Çakışma, kapasite, mekân türü ve öğretmen müsaitliği kuralları değiştirilemez; bunlar olmadan program uygulanamaz.</p>
+      <p>Çakışma, kapasite, mekân türü, öğretmenin gelemediği ve dersin olamayacağı saatler değiştirilemez; bunlar olmadan program uygulanamaz.</p>
     </>
   )
 }

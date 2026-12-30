@@ -1,7 +1,7 @@
 import { ROOM_TYPES, RULES } from './labels'
-import { evaluate, fitsDay, weightOf } from './solver/evaluate'
+import { evaluate, fitsDay, groupLimit, teacherLimit, weightOf } from './solver/evaluate'
 import { lessonsOf, type OpenLesson } from './solver/lessons'
-import type { Lesson, PlanInput, RoomType, Teacher } from './types'
+import type { Lesson, PlanInput, RoomType, Slot, Teacher } from './types'
 
 /** Something that rules out a timetable, and what could be done about it. */
 export type Obstacle = { problem: string; fix: string }
@@ -44,7 +44,8 @@ export function diagnose(input: PlanInput): Diagnosis {
     const section = sectionOf(lesson)
     const { duration, studentCount } = lesson
     const teacher = teachers.get(section.teacherId)!
-    const starts = startsOf(duration, away.get(teacher.id))
+    const closed = slotCells(input, section.unavailable ?? [])
+    const starts = startsOf(duration, new Set([...away.get(teacher.id)!, ...closed]))
     if (!startsOf(duration).length) {
       once(`time ${section.id}`, {
         problem: `“${section.name}” aralıksız ${duration} saat istiyor, ama hiçbir günde bu kadar uzun bir bölüm yok.`,
@@ -52,8 +53,10 @@ export function diagnose(input: PlanInput): Diagnosis {
       })
     } else if (!starts.length) {
       once(`time ${section.id}`, {
-        problem: `“${section.name}” hiçbir saate sığmıyor: ${teacher.name} haftanın hiçbir gününde aralıksız ${duration} saat müsait değil.`,
-        fix: 'Öğretmenin müsait saatlerini artır ya da dersin haftalık saatlerini böl.',
+        problem: closed.size
+          ? `“${section.name}” hiçbir saate sığmıyor: dersin olabileceği ve ${teacher.name} için uygun aralıksız ${duration} saat yok.`
+          : `“${section.name}” hiçbir saate sığmıyor: ${teacher.name} haftanın hiçbir gününde aralıksız ${duration} saat müsait değil.`,
+        fix: `Öğretmenin müsait saatlerini${closed.size ? ' ya da dersin olabileceği saatleri' : ''} artır ya da dersin haftalık saatlerini böl.`,
       })
     }
     const sameType = input.rooms.filter(r => r.type === section.roomType)
@@ -86,10 +89,10 @@ export function diagnose(input: PlanInput): Diagnosis {
     return pin ? [{ ...l, day: pin.day, period: pin.period, roomId: pin.roomId, pinned: true }] : []
   })
   const byId = new Map(lessons.map(l => [l.id, l]))
-  for (const { rule, lessonIds } of evaluate(input, { groups, lessons }, pinned).violations) {
+  for (const { rule, lessonIds, detail } of evaluate(input, { groups, lessons }, pinned).violations) {
     const involved = names(lessonIds.map(id => byId.get(id)!))
     once(`pin ${rule} ${lessonIds}`, {
-      problem: `Sabitlenen ${involved.join(' ve ')} kurala uymuyor: ${lowerFirst(RULES[rule])}.`,
+      problem: `Sabitlenen ${detail ? some(involved) : involved.join(' ve ')} kurala uymuyor: ${lowerFirst(RULES[rule])}${detail ? ` (${detail})` : ''}.`,
       fix: involved.length > 1 ? 'Birinin sabitini kaldır ya da yerini değiştir.' : 'Sabitini kaldır ya da yerini değiştir.',
     })
   }
@@ -117,11 +120,45 @@ export function diagnose(input: PlanInput): Diagnosis {
     }
     return false
   }
+  /** The same for limits on hours a day and on days. */
+  function compareDays(own: Task[], who: string, hours: number, freeDays: number, fix: string) {
+    const long = own.find(t => t.lesson.duration > hours)
+    if (long) {
+      once(`limit ${who}`, { problem: `${who} günde en çok ${hours} saat ders olabilir, ama “${sectionOf(long.lesson).name}” tek seferde ${long.lesson.duration} saat.`, fix: 'Dersin haftalık saatlerini böl ya da günlük sınırı yükselt.' })
+      return
+    }
+    const days = Math.max(0, grid.days.length - freeDays)
+    for (const length of new Set([1, ...own.map(t => t.lesson.duration).sort((a, b) => a - b)])) {
+      const list = own.filter(t => t.lesson.duration >= length)
+      const cells = new Set(list.flatMap(t => [...t.cells]))
+      const perDay = (length === 1
+        ? grid.days.map((_, d) => Math.min(hours, [...cells].filter(c => Math.floor(c / periods) === d).length))
+        : blocksByDay(input, cells, new Set(), length).map(n => Math.min(n, Math.floor(hours / length)))
+      ).sort((a, b) => b - a)
+      const available = sum(perDay.slice(0, days))
+      const needed = sum(list.map(t => Math.floor(t.lesson.duration / length)))
+      if (needed <= available) continue
+      const limits = [hours < Infinity && `günde en çok ${hours} saat`, freeDays > 0 && `haftada ${freeDays} boş gün`].filter(Boolean).join(' ve ')
+      once(`limit ${who}`, {
+        problem: length === 1
+          ? `${who} toplam ${needed} saat ders var, ama ${limits} kuralıyla en çok ${available} saat yapılabilir.`
+          : `${who} aralıksız ${length} saatlik ${needed} boşluk gerekiyor, ama ${limits} kuralıyla en çok ${available} tane çıkıyor.`,
+        fix,
+      })
+      return
+    }
+  }
+  const strict = (rule: string) => weightOf(input, rule).hard > 0
   type Facts = Shortage & { all: boolean; length: number }
   const pinnedCells = (list: Task[]) => new Set(list.filter(t => t.pinned).flatMap(t => [...t.cells]))
 
   for (const teacher of input.teachers) {
     const own = tasks.filter(t => sectionOf(t.lesson).teacherId === teacher.id)
+    const hours = strict('Teacher daily hours') ? teacherLimit(input, teacher) : Infinity
+    const freeDays = strict('Teacher free days') ? (teacher.freeDays ?? 0) : 0
+    if (hours < Infinity || freeDays) {
+      compareDays(own, `${teacher.name} için`, hours, freeDays, 'Günlük sınırı yükselt, boş gün sayısını azalt ya da bir dersini başka bir öğretmene ver.')
+    }
     compare(own, [{ blocked: pinnedCells(own) }], (kind, facts) => kind === 'hours'
       ? {
           problem: `${teacher.name}: ${facts.all ? 'dersleri' : some(names(facts.tasks.map(t => t.lesson)))} toplam ${facts.needed} saat tutuyor, ama bunlara uygun yalnızca ${facts.available} saat var.`,
@@ -134,6 +171,11 @@ export function diagnose(input: PlanInput): Diagnosis {
   }
   for (const group of groups) {
     const own = tasks.filter(t => t.lesson.groupIds.includes(group.id))
+    const daily = strict('Group daily hours') ? groupLimit(input) : Infinity
+    if (daily < Infinity) {
+      compareDays(own, input.enrollments.length ? `${some(names(own.map(t => t.lesson)))} derslerini alan öğrenciler için` : `${group.name} için`,
+        daily, 0, 'Günlük sınırı yükselt, ders saatlerini azalt ya da haftaya gün ekle.')
+    }
     // Groups made from enrollments have no name that anybody knows.
     const who = input.enrollments.length ? 'Aynı öğrencilerin aldığı' : `${group.name}:`
     compare(own, [{ blocked: pinnedCells(own) }], (kind, facts) => {
@@ -253,11 +295,13 @@ function shortage(tasks: Task[], lanes: number): Shortage | undefined {
   return undefined
 }
 
-/** How many separate blocks of so many periods in a row fit into the cells. */
-function blocks(input: PlanInput, cells: Set<number>, blocked: Set<number>, length: number): number {
+const blocks = (...args: Parameters<typeof blocksByDay>) => sum(blocksByDay(...args))
+
+/** How many separate blocks of so many periods in a row fit into the cells of each day. */
+function blocksByDay(input: PlanInput, cells: Set<number>, blocked: Set<number>, length: number): number[] {
   const periods = input.grid.periods.length
-  let count = 0
-  input.grid.days.forEach((_, d) => {
+  return input.grid.days.map((_, d) => {
+    let count = 0
     let run = 0
     for (let p = 0; p < periods; p++) {
       const cell = d * periods + p
@@ -268,13 +312,15 @@ function blocks(input: PlanInput, cells: Set<number>, blocked: Set<number>, leng
       }
       if (input.grid.breakAfter.includes(p)) run = 0
     }
+    return count
   })
-  return count
 }
 
-function awayCells(input: PlanInput, teacher: Teacher): Set<number> {
+const awayCells = (input: PlanInput, teacher: Teacher) => slotCells(input, teacher.unavailable)
+
+function slotCells(input: PlanInput, slots: Slot[]): Set<number> {
   const { days, periods } = input.grid
-  return new Set(teacher.unavailable.filter(s => days.includes(s.day) && s.period < periods.length)
+  return new Set(slots.filter(s => days.includes(s.day) && s.period < periods.length)
     .map(s => days.indexOf(s.day) * periods.length + s.period))
 }
 

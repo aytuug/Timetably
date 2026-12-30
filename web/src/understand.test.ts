@@ -90,7 +90,7 @@ describe('refuses rather than guesses', () => {
   test.each([
     ['Mehmet salı gelemez', '“Mehmet” birden çok öğretmene uyuyor: Mehmet Demir, Mehmet Işık. Tam adını yaz.'],
     ['Ayşe Yıldız salı gelemez', '“Yıldız” anlaşılmadı.'],
-    ['Zeynep Kaya salı gelemez', '“Zeynep Kaya” anlaşılmadı: bu adda bir öğretmen yok ya da kelime tanınmıyor.'],
+    ['Zeynep Kaya salı gelemez', '“Zeynep Kaya” anlaşılmadı: bu adda bir öğretmen ya da ders yok ya da kelime tanınmıyor.'],
     ['Ayşe Yılmaz salı hariç gelemez', '“hariç” anlaşılmadı.'],
     ['Ayşe Yılmaz salı veya çarşamba gelemez', '“veya” anlaşılmadı.'],
     ['Ayşe Yılmaz gelemez', 'Hangi gün ya da saat? Onu da yaz.'],
@@ -98,7 +98,6 @@ describe('refuses rather than guesses', () => {
     ['Ayşe Yılmaz cumartesi gelemez', 'Cumartesi zaten ders günü değil.'],
     ['Ayşe Yılmaz salı 9. ders gelemez', 'Ders saatleri 1 ile 8 arasında olmalı.'],
     ['Ayşe Yılmaz öğleden sonra salı gelemez', 'Önce günü, sonra saati yaz: “pazartesi öğleden sonra” gibi.'],
-    ['9-A Matematik pazartesi olmasın', 'Tek bir derse saat kuralı konamıyor. Öğretmeninin gelemediği saatleri yaz ya da dersi programda sabitle.'],
     ["Kimya A101'de olsun", 'Adında “Kimya” geçen bir ders yok.'],
     ['Boş saat olmasın', 'Öğrencilerin mi, öğretmenlerin mi boş saati? Onu da yaz.'],
     ['Ayşe Yılmaz’ın öğretmenler gibi boş saati olmasın', '“Ayşe”, “Yılmaz”, “gibi” anlaşılmadı.'],
@@ -123,4 +122,28 @@ describe('refuses rather than guesses', () => {
 test('reads several sentences, also in one line', () => {
   const results = understand('Dr. Ayşe Yılmaz salı gelemez. Mehmet Demir 1. ders gelemez\nolmadı; Cuma ders olmasın', input)
   expect(results.map(r => 'apply' in r)).toEqual([true, true, false, true])
+})
+
+test('times for lessons', () => {
+  const closed = (text: string, to = input) => {
+    const after = apply(text, to)
+    return Object.fromEntries(after.sections.filter(s => s.unavailable).map(s => [s.name, unavailableText(after, s.unavailable!)]))
+  }
+  const afternoons = 'Pazartesi 5-8; Salı 5-8; Çarşamba 5-8; Perşembe 5-8; Cuma 5-8'
+  expect(closed('9-A Matematik pazartesi olmasın')).toEqual({ '9-A Matematik': 'Pazartesi' })
+  expect(closed('Matematik dersleri sabah olsun')).toEqual({ '9-A Matematik': afternoons, '9-B Matematik': afternoons })
+  expect(closed('Fizik yalnızca salı olabilir')).toEqual({ '9-A Fizik': 'Pazartesi; Çarşamba; Perşembe; Cuma' })
+  expect(closed('9-A Fizik salı ilk ders olabilir', apply('9-A Fizik salı olmasın'))).toEqual({ '9-A Fizik': 'Salı 2-8' })
+  expect(apply('9-A Fizik salı olmasın').teachers).toEqual(input.teachers)
+})
+
+test('daily limits and free days', () => {
+  expect(apply('Öğretmenler günde en çok 6 saat ders versin').limits).toEqual({ teacherHours: 6 })
+  expect(apply('Öğrenciler günde en fazla yedi saat ders görsün').limits).toEqual({ groupHours: 7 })
+  const teacher = (text: string) => apply(text).teachers.filter((t, i) => t !== input.teachers[i])
+  expect(teacher('Ayşe Yılmaz günde en çok 4 saat ders versin')).toMatchObject([{ name: 'Dr. Ayşe Yılmaz', maxHours: 4 }])
+  expect(teacher("Mehmet Demir'in bir günü boş kalsın")).toMatchObject([{ name: 'Mehmet Demir', freeDays: 1 }])
+  expect(problem('Günde en çok 6 saat olsun')).toMatch(/^Kimin için/)
+  expect(problem('Öğretmenler günde en çok 9 saat ders versin')).toMatch(/1 ile 8/)
+  expect(problem("Mehmet Demir'in 5 günü boş kalsın")).toMatch(/1 ile 4/)
 })

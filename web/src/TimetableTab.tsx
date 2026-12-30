@@ -2,11 +2,14 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import type { Diagnosis } from './diagnose'
 import type { Day, Lesson, Pin, PlanInput, Timetable } from './types'
 import { DAYS, RULES, SHORT_DAYS } from './labels'
+import { PrintButton } from './Print'
 import { usePhone } from './media'
 import { brokenRules, hue, roomFor, sideBySide, span, suitableRooms, time } from './logic'
 
 type View = 'group' | 'teacher' | 'room'
 const VIEWS: Record<View, string> = { group: 'Grup', teacher: 'Öğretmen', room: 'Mekân' }
+
+const ALL_OF: Record<View, string> = { group: 'Bütün gruplar', teacher: 'Bütün öğretmenler', room: 'Bütün mekânlar' }
 
 type Props = {
   input: PlanInput
@@ -82,6 +85,8 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
           <select aria-label={VIEWS[view]} value={owner} onChange={e => setChosen({ ...chosen, [view]: e.target.value })}>
             {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
+          <PrintButton {...{ input, timetable, owner }} all={ALL_OF[view]} owners={options} lessonsOf={id => timetable.lessons.filter(l => ownersOf(l, view).includes(id))}
+            linesOf={l => [sectionOf(l).name, ...(['teacher', 'group', 'room'] as View[]).filter(v => v !== view).map(v => ownersOf(l, v).map(id => names[v].get(id)).join(', '))]} />
         </div>
         {phone && (
           <div className="days" role="group" aria-label="Gün">
@@ -178,7 +183,7 @@ export function TimetableTab({ input, timetable, locked, diagnosis, onMove: onMo
               <li key={i}>
                 <button onClick={() => show(timetable.lessons.find(l => l.id === v.lessonIds[0])!)}>
                   <strong>{RULES[v.rule] ?? v.rule}</strong>
-                  {[...new Set(v.lessonIds.map(id => sectionOf(timetable.lessons.find(l => l.id === id)!).name))].join(' ve ')}
+                  {v.detail ?? [...new Set(v.lessonIds.map(id => sectionOf(timetable.lessons.find(l => l.id === id)!).name))].join(' ve ')}
                 </button>
               </li>
             ))}

@@ -1,5 +1,5 @@
 import { DAYS } from './labels'
-import { fitsDay } from './solver/evaluate'
+import { fitsDay, groupLimit, teacherLimit, weightOf } from './solver/evaluate'
 import type { Day, Grid, Lesson, PlanInput, Room, Section, Slot, Timetable } from './types'
 
 export const newId = () => crypto.randomUUID().slice(0, 8)
@@ -26,10 +26,27 @@ export function brokenRules(
   if (teacher?.unavailable.some(s => s.day === day && s.period >= period && s.period < end)) {
     broken.push('Teacher unavailable')
   }
+  if (section?.unavailable?.some(s => s.day === day && s.period >= period && s.period < end)) broken.push('Section unavailable')
   const others = timetable.lessons.filter(l => l.id !== lesson.id && overlaps(l, day, period, lesson.duration))
   if (others.some(l => sections.get(l.sectionId)?.teacherId === section?.teacherId)) broken.push('Teacher conflict')
   if (others.some(l => l.groupIds.some(g => lesson.groupIds.includes(g)))) broken.push('Student group conflict')
   if (others.some(l => l.roomId === roomId)) broken.push('Room conflict')
+  // The days as they would be, for the rules about them that are mandatory.
+  const rest = timetable.lessons.filter(l => l.id !== lesson.id)
+  const hours = (mine: (l: Lesson) => boolean) => {
+    const busy = new Set(Array.from({ length: lesson.duration }, (_, i) => period + i))
+    for (const l of rest) if (l.day === day && mine(l)) for (let p = l.period; p < l.period + l.duration; p++) busy.add(p)
+    return busy.size
+  }
+  const mandatory = (rule: string) => weightOf(input, rule).hard > 0
+  if (teacher) {
+    const own = (l: Lesson) => sections.get(l.sectionId)?.teacherId === teacher.id
+    if (mandatory('Teacher daily hours') && hours(own) > teacherLimit(input, teacher)) broken.push('Teacher daily hours')
+    const days = new Set([day, ...rest.filter(own).map(l => l.day)]).size
+    if (teacher.freeDays && mandatory('Teacher free days') && days > input.grid.days.length - teacher.freeDays) broken.push('Teacher free days')
+  }
+  if (groupLimit(input) < Infinity && mandatory('Group daily hours')
+    && lesson.groupIds.some(id => hours(l => l.groupIds.includes(id)) > groupLimit(input))) broken.push('Group daily hours')
   return broken
 }
 
@@ -48,6 +65,23 @@ export function roomFor(input: PlanInput, timetable: Timetable, lesson: Lesson, 
     candidates.find(id => !brokenRules(input, timetable, lesson, day, period, id).includes('Room conflict')) ??
     lesson.roomId
   )
+}
+
+/** One stretch of a day, from one period up to another, in which the same lessons go on. */
+export type Stretch = { from: number; to: number; lessons: Lesson[] }
+
+/** Divides a day into stretches. Free periods are a stretch each, and clashing lessons share one. */
+export function stretchesOf(lessons: Lesson[], day: Day, periods: number): Stretch[] {
+  const at = (period: number) => lessons.filter(l => l.day === day && l.period <= period && period < l.period + l.duration)
+  const same = (a: Lesson[], b: Lesson[]) => a.length === b.length && a.every((l, i) => l === b[i])
+  const result: Stretch[] = []
+  for (let from = 0, to; from < periods; from = to) {
+    const here = at(from)
+    to = from + 1
+    while (here.length && to < periods && same(at(to), here)) to++
+    result.push({ from, to, lessons: here })
+  }
+  return result
 }
 
 export type Placed = { lesson: Lesson; lane: number; lanes: number }
@@ -90,6 +124,7 @@ export function withoutLeftovers(input: PlanInput): PlanInput {
       ...s,
       preferredRoomId: s.preferredRoomId && roomIds.has(s.preferredRoomId) ? s.preferredRoomId : null,
       groupIds: s.groupIds.filter(id => groupIds.has(id)),
+      ...(s.unavailable && { unavailable: s.unavailable.filter(x => inWeek(x.day, x.period)) }),
     })),
     enrollments: input.enrollments.filter(e => sectionIds.has(e.sectionId)),
     pins: input.pins.filter(p => lessonIds.has(p.lessonId) && roomIds.has(p.roomId) && inWeek(p.day, p.period)),
@@ -110,16 +145,21 @@ export function mergeImported(imported: PlanInput, plan: PlanInput): PlanInput {
       }),
     )
   }
+  // Workbooks from before these columns existed say nothing about them, which is not the same as leaving them empty.
+  const oldTeachers = new Map(plan.teachers.map(({ id, maxHours, freeDays }) => [id, { maxHours, freeDays }]))
+  const oldSections = new Map(plan.sections.map(({ id, unavailable }) => [id, { unavailable }]))
   const teachers = keepIds(imported.teachers, plan.teachers)
   const rooms = keepIds(imported.rooms, plan.rooms)
   const groups = keepIds(imported.groups, plan.groups)
   const sections = keepIds(imported.sections, plan.sections)
   return {
     ...imported,
-    teachers: imported.teachers.map(t => ({ ...t, id: teachers.get(t.id)! })),
+    limits: { ...plan.limits, ...imported.limits },
+    teachers: imported.teachers.map(t => ({ ...oldTeachers.get(teachers.get(t.id)!), ...t, id: teachers.get(t.id)! })),
     rooms: imported.rooms.map(r => ({ ...r, id: rooms.get(r.id)! })),
     groups: imported.groups.map(g => ({ ...g, id: groups.get(g.id)! })),
     sections: imported.sections.map(s => ({
+      ...oldSections.get(sections.get(s.id)!),
       ...s,
       id: sections.get(s.id)!,
       teacherId: teachers.get(s.teacherId)!,
@@ -151,6 +191,8 @@ export function missing(input: PlanInput): string[] {
   nameless(input.sections, 'ders')
   for (const r of input.rooms) if (!(r.capacity >= 1)) problems.push(`“${r.name}”: kapasite en az 1 olmalı.`)
   for (const g of input.groups) if (!(g.size >= 1)) problems.push(`“${g.name}”: öğrenci sayısı en az 1 olmalı.`)
+  const limits = [input.limits?.teacherHours, input.limits?.groupHours, ...input.teachers.map(t => t.maxHours)]
+  if (limits.some(n => n != null && !(n >= 1))) problems.push('Günlük saat sınırı en az 1 olmalı ya da boş kalmalı.')
   const teacherIds = new Set(input.teachers.map(t => t.id))
   for (const s of input.sections) {
     if (!teacherIds.has(s.teacherId)) problems.push(`“${s.name}”: öğretmen seç.`)

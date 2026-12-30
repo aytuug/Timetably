@@ -1,5 +1,5 @@
 import { DAYS } from '../labels'
-import { time } from '../logic'
+import { stretchesOf, time } from '../logic'
 import type { Lesson, PlanInput, Timetable } from '../types'
 import { writeWorkbook, type Cell, type Sheet } from './workbook'
 
@@ -60,13 +60,7 @@ export function timetableWorkbook(input: PlanInput, timetable: Timetable) {
         rows.push([header(`${time(period.start)}-${time(period.end)}`), ...grid.days.map(() => cell(''))])
       }
       grid.days.forEach((day, d) => {
-        const at = (period: number) =>
-          lessons.filter(l => l.day === day && l.period <= period && period < l.period + l.duration)
-        const same = (a: Lesson[], b: Lesson[]) => a.length === b.length && a.every((l, i) => l === b[i])
-        for (let from = 0, to; from < grid.periods.length; from = to) {
-          const here = at(from)
-          to = from + 1
-          while (here.length && to < grid.periods.length && same(at(to), here)) to++
+        for (const { from, to, lessons: here } of stretchesOf(lessons, day, grid.periods.length)) {
           // Where lessons clash, the cell shows all of them.
           rows[first + from][d + 1] = cell(
             here.map(l => [name(l), ...details.map(detail => detail(l))].join('\n')).join('\n---\n'))

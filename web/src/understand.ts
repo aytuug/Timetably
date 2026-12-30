@@ -19,6 +19,8 @@ export const EXAMPLES = [
   'Cuma son iki saat ders olmasın',
   'Fizik dersleri fen laboratuvarında olsun',
   '9-A Matematik haftada 2+2+1 saat olsun',
+  'Matematik dersleri sabah olsun',
+  'Öğretmenler günde en çok 6 saat ders versin',
   'Öğrencilerin boş saati kesinlikle olmasın',
 ]
 
@@ -59,7 +61,7 @@ function tokensOf(text: string): Token[] {
 function read(sentence: string, input: PlanInput): Meaning {
   const tokens = tokensOf(sentence)
   if (!tokens.length) throw new Misunderstanding('Burada bir cümle yok.')
-  return readRule(tokens) ?? readMeetings(tokens, input) ?? readRoom(tokens, input) ?? readAvailability(tokens, input)
+  return readLimit(tokens, input) ?? readRule(tokens) ?? readMeetings(tokens, input) ?? readRoom(tokens, input) ?? readAvailability(tokens, input)
 }
 
 const left = (tokens: Token[]) => tokens.filter(t => !t.used)
@@ -124,6 +126,51 @@ function readRule(tokens: Token[]): Meaning | undefined {
   }
 }
 
+// ---- "Öğretmenler günde en çok 6 saat ders versin", "Ayşe Yılmaz'ın bir günü boş kalsın"
+
+const NUMBER = /^(\d{1,2}|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)$/
+const numberIn = (word: string) => (/^\d/.test(word) ? Number(word) : NUMBERS.indexOf(word))
+
+function readLimit(tokens: Token[], input: PlanInput): Meaning | undefined {
+  const find = (...patterns: RegExp[]) => {
+    const at = tokens.findIndex((_, i) => patterns.every((p, k) => tokens[i + k] && p.test(tokens[i + k].word)))
+    if (at < 0) return undefined
+    mark(tokens, at, patterns.length)
+    return numberIn(tokens.slice(at, at + patterns.length).find(t => NUMBER.test(t.word))!.word)
+  }
+  const free = find(NUMBER, /^gun(u|leri)?$/, /^bos$/, /^(olsun|kalsin)$/) ?? find(NUMBER, /^bos$/, /^gun(u|leri)?$/, /^(olsun|kalsin)$/)
+  const hours = free !== undefined ? undefined
+    : find(/^gun(de|luk)$/, /^en$/, /^(cok|fazla)$/, NUMBER, /^saat$/)
+      ?? find(/^gun(de|luk)$/, NUMBER, /^saatten$/, /^(cok|fazla)$/, /^(ders)$/, NOT) ?? find(/^gun(de|luk)$/, NUMBER, /^saatten$/, /^(cok|fazla)$/, NOT)
+  if (free === undefined && hours === undefined) return undefined
+
+  if (hours !== undefined) take(tokens, /^((ver|gir|gel|calis|gor|al|yap)(sin|sinler|ebilir|ebilirler|abilir|abilirler)|versin|girsin|gelsin|calissin|gorsun(ler)?|alsin(lar)?|olsun|olabilir|dersi)$/)
+  const students = hours !== undefined && take(tokens, /^(ogrenci|sinif|grup)/)
+  const everyone = takePhrase(tokens, /^(butun|tum|her)$/, /^(ogretmen|hoca)/) || take(tokens, /^(ogretmenler|hocalar)(in)?$/)
+  const teachers = everyone ? input.teachers : students ? [] : teachersIn(tokens, input.teachers)
+  nothingLeft(tokens)
+  if (students && everyone) throw new Misunderstanding('Öğrencilerin ve öğretmenlerin sınırını ayrı cümlelerle yaz.')
+  if (!students && !everyone && !teachers.length) throw new Misunderstanding('Kimin için? Öğretmenin adını, “öğretmenler” ya da “öğrenciler” yaz.')
+
+  const change = (patch: Partial<Teacher>) => {
+    const ids = new Set(teachers.map(t => t.id))
+    return (plan: PlanInput): PlanInput => ({ ...plan, teachers: plan.teachers.map(t => (ids.has(t.id) ? { ...t, ...patch } : t)) })
+  }
+  if (free !== undefined) {
+    if (free < 1 || free >= input.grid.days.length) throw new Misunderstanding(`Boş gün sayısı 1 ile ${input.grid.days.length - 1} arasında olmalı.`)
+    return { meaning: `${everyone ? 'Bütün öğretmenler' : listed(teachers)}: haftada en az ${free} gün boş`, apply: change({ freeDays: free }) }
+  }
+  const most = input.grid.periods.length
+  if (hours! < 1 || hours! > most) throw new Misunderstanding(`Günlük sınır 1 ile ${most} saat arasında olmalı.`)
+  if (students || everyone) {
+    return {
+      meaning: `${students ? 'Öğrenciler' : 'Öğretmenler'} günde en çok ${hours} saat`,
+      apply: plan => ({ ...plan, limits: { ...plan.limits, [students ? 'groupHours' : 'teacherHours']: hours } }),
+    }
+  }
+  return { meaning: `${listed(teachers)}: günde en çok ${hours} saat`, apply: change({ maxHours: hours }) }
+}
+
 // ---- "9-A Matematik haftada 2+2+1 saat olsun"
 
 function readMeetings(tokens: Token[], input: PlanInput): Meaning | undefined {
@@ -173,16 +220,24 @@ function readRoom(tokens: Token[], input: PlanInput): Meaning | undefined {
   }
 }
 
+const nameTokens = (tokens: Token[]) => left(tokens).filter(t => !FILLER.test(t.word) && t.word !== '-')
+
 /** Every lesson whose name has all the words that are left. */
-function sectionsIn(tokens: Token[], input: PlanInput): Section[] {
-  const all = takePhrase(tokens, /^(butun|tum)$/, /^dersler/)
-  const words = left(tokens).filter(t => !FILLER.test(t.word) && t.word !== '-')
-  if (!words.length && all) return input.sections
-  if (!words.length) throw new Misunderstanding('Hangi ders? Adını da yaz.')
-  const found = input.sections.filter(s => {
+function sectionsNamed(tokens: Token[], input: PlanInput): Section[] {
+  const words = nameTokens(tokens)
+  return input.sections.filter(s => {
     const name = tokensOf(s.name).map(t => t.word)
     return words.every(w => name.some(n => sameWord(w.word, n)))
   })
+}
+
+/** The same, insisting that there are some. */
+function sectionsIn(tokens: Token[], input: PlanInput): Section[] {
+  const all = takePhrase(tokens, /^(butun|tum)$/, /^dersler/)
+  const words = nameTokens(tokens)
+  if (!words.length && all) return input.sections
+  if (!words.length) throw new Misunderstanding('Hangi ders? Adını da yaz.')
+  const found = sectionsNamed(tokens, input)
   if (!found.length) throw new Misunderstanding(`Adında ${words.map(t => `“${t.raw}”`).join(' ve ')} geçen bir ders yok.`)
   left(tokens).forEach(t => (t.used ||= words.includes(t) || t.word === '-'))
   return found
@@ -191,7 +246,7 @@ function sectionsIn(tokens: Token[], input: PlanInput): Section[] {
 const listed = (things: { name: string }[]) =>
   things.length > 4 ? `${things.slice(0, 3).map(s => s.name).join(', ')} ve ${things.length - 3} tane daha` : things.map(s => s.name).join(', ')
 
-// ---- "Ayşe Yılmaz pazartesi öğleden sonra gelemez", "Cumartesi ders olmasın"
+// ---- "Ayşe Yılmaz pazartesi öğleden sonra gelemez", "Matematik sabah olsun", "Cumartesi ders olmasın"
 
 const NOT = /^((gelemez|gelmez|calisamaz|calismaz|veremez|vermez|giremez|girmez)(ler)?|(gelemiyor|gelmiyor|calisamiyor|calismiyor|veremiyor|vermiyor|giremiyor|girmiyor)(lar)?|(gelme|calisma|verme|girme|olma|konma|konulma|yapilma|verilme)(sin|yecek|yacak)(ler|lar)?|gelemeyecek|olmaz|olamaz|yapilmaz|yok|izinli|mesgul)$/
 const CAN = /^((gelir|gelebilir|calisir|calisabilir|verir|verebilir|girer|girebilir)(ler)?|geliyor(lar)?|gelsin(ler)?|calissin(lar)?|musait(tir)?|uygun(dur)?|olsun|olabilir|var|yapilsin|yapilir)$/
@@ -199,60 +254,77 @@ const CAN = /^((gelir|gelebilir|calisir|calisabilir|verir|verebilir|girer|girebi
 function readAvailability(tokens: Token[], input: PlanInput): Meaning {
   const { grid } = input
   const everyone = takePhrase(tokens, /^(hicbir|butun|tum)$/, /^(ogretmen|hoca)/) || take(tokens, /^(ogretmenler|hocalar)$/)
-  const teachers = everyone ? input.teachers : teachersIn(tokens, input.teachers)
+  // Lessons "are" at some time, whereas teachers "come": with these verbs a word like "Fizik" is the lesson's name
+  // rather than part of a teacher's.
+  const aboutLessons = has(tokens, /^(ol|kon|yapil|islen)/) && !everyone
+  let teachers = everyone ? input.teachers : aboutLessons ? fullNames(tokens, input.teachers) : teachersIn(tokens, input.teachers)
 
   const only = take(tokens, /^(yalniz|yalnizca|sadece|ancak)$/)
   const not = [
     takePhrase(tokens, /^(musait|uygun)$/, /^degil(dir)?$/), takePhrase(tokens, /^gelmek$/, /^istemiyor$/),
     takePhrase(tokens, /^(izin|bos)$/, /^gunu$/), takePhrase(tokens, /^bos$/, /^(olsun|kalsin)$/), take(tokens, NOT),
   ].some(Boolean)
-  const can = take(tokens, CAN)
+  const wish = has(tokens, /^(olsun|yapilsin|islensin)$/)
+  const can = take(tokens, CAN) || take(tokens, /^islensin$/)
   const when = readTimes(tokens, grid)
-  if (!teachers.length && left(tokens).some(t => !FILLER.test(t.word)) && when.segments.length) {
-    const words = left(tokens).filter(t => !FILLER.test(t.word))
-    const name = words.map(t => t.raw).join(' ')
-    if (input.sections.some(s => words.some(w => tokensOf(s.name).some(t => t.word === w.word)))) {
-      throw new Misunderstanding('Tek bir derse saat kuralı konamıyor. Öğretmeninin gelemediği saatleri yaz ya da dersi programda sabitle.')
-    }
-    throw new Misunderstanding(`“${name}” anlaşılmadı: bu adda bir öğretmen yok ya da kelime tanınmıyor.`)
+  let sections: Section[] = []
+  if (aboutLessons && !teachers.length && left(tokens).some(t => !FILLER.test(t.word) && t.word !== '-')) {
+    if (sectionsNamed(tokens, input).length) sections = sectionsIn(tokens, input)
+    else teachers = teachersIn(tokens, input.teachers)
+  }
+  const unknown = left(tokens).filter(t => !FILLER.test(t.word))
+  if (!teachers.length && !sections.length && unknown.length && when.segments.length) {
+    throw new Misunderstanding(`“${unknown.map(t => t.raw).join(' ')}” anlaşılmadı: bu adda bir öğretmen ya da ders yok ya da kelime tanınmıyor.`)
   }
   nothingLeft(tokens)
   if (not === can) throw new Misunderstanding('Ne istendiği anlaşılmadı. “gelemez”, “yalnızca … gelebilir” ya da “ders olmasın” gibi bitir.')
   if (!when.segments.length) throw new Misunderstanding('Hangi gün ya da saat? Onu da yaz.')
 
-  if (!teachers.length && !when.segments.some(s => s.periods)) return schoolDays(when.segments.flatMap(s => s.days), grid, not, only)
-  if (!teachers.length && (can || only)) throw new Misunderstanding('Bunu “… ders olmasın” biçiminde yaz.')
+  const nobody = !teachers.length && !sections.length
+  // "Matematik sabah olsun" leaves no other time, unlike "olabilir".
+  const exclusive = can && (only || (wish && !nobody))
+  if (nobody && !when.segments.some(s => s.periods)) return schoolDays(when.segments.flatMap(s => s.days), grid, not, only)
+  if (nobody && (can || only)) throw new Misunderstanding('Bunu “… ders olmasın” biçiminde yaz.')
 
   for (const day of when.segments.flatMap(s => s.days)) {
     if (!when.anyDay && !grid.days.includes(day)) throw new Misunderstanding(`${DAYS[day]} zaten ders günü değil.`)
   }
   // Someone who cannot come after 13:30 also misses the period from 13:00 to 14:00; whoever can only then, too.
-  const partly = !(only && can)
+  const partly = !exclusive
   const named = slotsOf(grid).filter(({ day, period }) =>
     when.segments.some(s => s.days.includes(day) && (!s.periods || s.periods(period, partly))))
   if (!named.length) throw new Misunderstanding('Bu zamanda zaten ders saati yok.')
 
   const same = (a: Slot) => (b: Slot) => a.day === b.day && a.period === b.period
   const others = slotsOf(grid).filter(s => !named.some(same(s)))
-  const who = teachers.length === input.teachers.length ? 'Bütün öğretmenler' : listed(teachers)
-  const affected = teachers.length ? teachers : input.teachers
-  const ids = new Set(affected.map(t => t.id))
-  const update = (next: (away: Slot[]) => Slot[]) => (plan: PlanInput): PlanInput =>
-    ({ ...plan, teachers: plan.teachers.map(t => (ids.has(t.id) ? { ...t, unavailable: next(t.unavailable) } : t)) })
-  if (!affected.length) throw new Misunderstanding('Önce öğretmenleri ekle.')
   const text = unavailableText(input, named)
+  // What is forbidden afterwards, given what was before.
+  const [kind, next]: ['only' | 'not' | 'can', (before: Slot[]) => Slot[]] =
+    exclusive ? ['only', () => others]
+    : only ? ['not', () => named]
+    : not ? ['not', before => [...before, ...named.filter(s => !before.some(same(s)))]]
+    : ['can', before => before.filter(s => !named.some(same(s)))]
 
-  if (only) {
-    return can
-      ? { meaning: `${who} yalnızca şu saatlerde gelebilir: ${text}`, apply: update(() => others) }
-      : { meaning: `${who} yalnızca şu saatlerde gelemez, kalanında gelebilir: ${text}`, apply: update(() => named) }
+  if (sections.length) {
+    const phrase = { only: 'yalnızca şu saatlerde olur', not: 'şu saatlerde olmaz', can: 'şu saatlerde de olabilir' }[kind]
+    return {
+      meaning: `${listed(sections)} ${phrase}: ${text}`,
+      apply: change(sections, s => ({ unavailable: next(s.unavailable ?? []) })),
+    }
   }
-  return not
-    ? {
-        meaning: teachers.length ? `${who} gelemez: ${text}` : `Hiç ders olmaz: ${text}`,
-        apply: update(away => [...away, ...named.filter(s => !away.some(same(s)))]),
-      }
-    : { meaning: `${who} gelebilir: ${text}`, apply: update(away => away.filter(s => !named.some(same(s)))) }
+  const affected = teachers.length ? teachers : input.teachers
+  if (!affected.length) throw new Misunderstanding('Önce öğretmenleri ekle.')
+  const who = teachers.length === input.teachers.length ? 'Bütün öğretmenler' : listed(teachers)
+  const phrase = {
+    only: 'yalnızca şu saatlerde gelebilir',
+    not: only ? 'yalnızca şu saatlerde gelemez, kalanında gelebilir' : 'gelemez',
+    can: 'gelebilir',
+  }[kind]
+  const ids = new Set(affected.map(t => t.id))
+  return {
+    meaning: teachers.length ? `${who} ${phrase}: ${text}` : `Hiç ders olmaz: ${text}`,
+    apply: plan => ({ ...plan, teachers: plan.teachers.map(t => (ids.has(t.id) ? { ...t, unavailable: next(t.unavailable) } : t)) }),
+  }
 }
 
 function schoolDays(days: Day[], grid: Grid, not: boolean, only: boolean): Meaning {
@@ -442,8 +514,7 @@ function takeName<T>(tokens: Token[], names: (readonly [T, string])[]): T | unde
   return undefined
 }
 
-/** Full names, or a part of a name if only one teacher has it. */
-function teachersIn(tokens: Token[], teachers: Teacher[]): Teacher[] {
+function fullNames(tokens: Token[], teachers: Teacher[]): Teacher[] {
   const found: Teacher[] = []
   // Two teachers of the same name cannot be told apart in a sentence.
   const twins = (teacher: Teacher) => teachers.filter(t => nameWords(t.name).join(' ') === nameWords(teacher.name).join(' '))
@@ -451,6 +522,12 @@ function teachersIn(tokens: Token[], teachers: Teacher[]): Teacher[] {
     if (twins(next).length > 1) throw new Misunderstanding(`“${next.name}” adında birden çok öğretmen var.`)
     found.push(next)
   }
+  return found
+}
+
+/** Full names, or a part of a name if only one teacher has it. */
+function teachersIn(tokens: Token[], teachers: Teacher[]): Teacher[] {
+  const found = fullNames(tokens, teachers)
   for (let i = 0; i < tokens.length; i++) {
     let candidates: Teacher[] = []
     let length = 0

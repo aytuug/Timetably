@@ -1,4 +1,5 @@
-import type { Day, Lesson, PlanInput, Timetable, Violation, Weight } from '../types'
+import { DAYS } from '../days'
+import type { Day, Lesson, PlanInput, Teacher, Timetable, Violation, Weight } from '../types'
 import type { Problem } from './lessons'
 
 /** What one breach of each rule costs unless the plan says otherwise. */
@@ -8,6 +9,10 @@ export const DEFAULT_WEIGHTS: Record<string, Weight> = {
   'Teacher conflict': { hard: 1, soft: 0 },
   'Student group conflict': { hard: 1, soft: 0 },
   'Teacher unavailable': { hard: 1, soft: 0 },
+  'Section unavailable': { hard: 1, soft: 0 },
+  'Teacher daily hours': { hard: 1, soft: 0 },
+  'Group daily hours': { hard: 1, soft: 0 },
+  'Teacher free days': { hard: 1, soft: 0 },
   'Room capacity': { hard: 1, soft: 0 },
   'Room type': { hard: 1, soft: 0 },
   'Student gaps': { hard: 0, soft: 1 },
@@ -22,6 +27,9 @@ export const fitsDay = (input: PlanInput, period: number, duration: number) =>
   period + duration <= input.grid.periods.length &&
   !input.grid.breakAfter.some(p => p >= period && p < period + duration - 1)
 
+export const teacherLimit = (input: PlanInput, teacher: Teacher) => teacher.maxHours ?? input.limits?.teacherHours ?? Infinity
+export const groupLimit = (input: PlanInput) => input.limits?.groupHours ?? Infinity
+
 /**
  * Checks a timetable against every rule, with plain loops and nothing shared with the solver's own bookkeeping, so
  * that a mistake there cannot vouch for itself.
@@ -33,6 +41,17 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
   const violate = (rule: string, ...lessonIds: string[]) => {
     count(rule)
     violations.push({ rule, lessonIds })
+  }
+  /** Someone's days. These rules may be mere preferences, which are counted but not reported one by one. */
+  const exceed = (rule: string, times: number, own: Lesson[], detail: string) => {
+    if (times <= 0) return
+    count(rule, times)
+    if (weightOf(input, rule).hard) violations.push({ rule, lessonIds: own.map(l => l.id), detail })
+  }
+  const checkDays = (rule: string, name: string, own: Lesson[], limit: number) => {
+    for (const [day, periods] of busyPeriods(own)) {
+      exceed(rule, periods.size - limit, own.filter(l => l.day === day), `${name}, ${DAYS[day]}: ${periods.size} saat, sınır ${limit}`)
+    }
   }
   const sections = new Map(input.sections.map(s => [s.id, s]))
   const teachers = new Map(input.teachers.map(t => [t.id, t]))
@@ -48,6 +67,9 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
         violate('Teacher unavailable', a.id)
       }
     }
+    for (const slot of section.unavailable ?? []) {
+      if (slot.day === a.day && slot.period >= a.period && slot.period < a.period + a.duration) violate('Section unavailable', a.id)
+    }
     if (a.studentCount > room.capacity) violate('Room capacity', a.id)
     if (room.type !== section.roomType) violate('Room type', a.id)
     if (section.preferredRoomId && section.preferredRoomId !== a.roomId) count('Preferred room')
@@ -62,10 +84,17 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
     }
   })
   for (const teacher of input.teachers) {
-    count('Teacher gaps', idlePeriods(lessons.filter(l => teacherOf(l) === teacher.id)))
+    const own = lessons.filter(l => teacherOf(l) === teacher.id)
+    count('Teacher gaps', idlePeriods(own))
+    checkDays('Teacher daily hours', teacher.name, own, teacherLimit(input, teacher))
+    const days = busyPeriods(own).size
+    const most = input.grid.days.length - (teacher.freeDays ?? 0)
+    exceed('Teacher free days', days - most, own, `${teacher.name}: ${days} gün geliyor, en çok ${Math.max(0, most)} olmalı`)
   }
   for (const group of problem.groups) {
-    count('Student gaps', group.size * idlePeriods(lessons.filter(l => l.groupIds.includes(group.id))))
+    const own = lessons.filter(l => l.groupIds.includes(group.id))
+    count('Student gaps', group.size * idlePeriods(own))
+    checkDays('Group daily hours', group.name, own, groupLimit(input))
   }
 
   const costs = Object.keys(DEFAULT_WEIGHTS)
@@ -79,14 +108,18 @@ export function evaluate(input: PlanInput, problem: Problem, lessons: Lesson[]):
   return { valid: !missing && costs.every(c => c.hard === 0), costs, violations, groups: problem.groups, lessons, missing }
 }
 
-/** Free periods between the first and last lesson of each day. */
-function idlePeriods(lessons: Lesson[]): number {
+function busyPeriods(lessons: Lesson[]): Map<Day, Set<number>> {
   const busy = new Map<Day, Set<number>>()
   for (const l of lessons) {
     if (!busy.has(l.day)) busy.set(l.day, new Set())
     for (let p = l.period; p < l.period + l.duration; p++) busy.get(l.day)!.add(p)
   }
+  return busy
+}
+
+/** Free periods between the first and last lesson of each day. */
+function idlePeriods(lessons: Lesson[]): number {
   let idle = 0
-  for (const periods of busy.values()) idle += Math.max(...periods) - Math.min(...periods) + 1 - periods.size
+  for (const periods of busyPeriods(lessons).values()) idle += Math.max(...periods) - Math.min(...periods) + 1 - periods.size
   return idle
 }

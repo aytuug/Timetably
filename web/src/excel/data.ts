@@ -1,19 +1,23 @@
 import { FileError } from '../files'
 import { ALL_DAYS, DAYS, ROOM_TYPES } from '../labels'
 import { EMPTY_PLAN, time, unavailableText } from '../logic'
-import type { Day, Group, Period, PlanInput, Room, RoomType, Section, Slot, Teacher } from '../types'
+import type { Day, Group, Limits, Period, PlanInput, Room, RoomType, Section, Slot, Teacher } from '../types'
 import { readWorkbook, writeWorkbook, type Cell, type ReadCell, type ReadSheet, type Sheet } from './workbook'
 
 /** Filling in a plan's data with Excel: the workbook people edit, and reading it back. */
 
 const COLUMNS = {
   Saatler: ['Başlangıç', 'Bitiş', 'Sonrasında uzun ara'],
-  Öğretmenler: ['Ad', 'Gelemediği saatler'],
+  Öğretmenler: ['Ad', 'Gelemediği saatler', 'Günde en çok saat', 'Boş gün sayısı'],
   Mekânlar: ['Ad', 'Tür', 'Kapasite'],
   Gruplar: ['Ad', 'Öğrenci sayısı'],
-  Dersler: ['Ad', 'Öğretmen', 'Haftalık saatler', 'Mekân türü', 'Tercih edilen mekân', 'Gruplar'],
+  Dersler: ['Ad', 'Öğretmen', 'Haftalık saatler', 'Mekân türü', 'Tercih edilen mekân', 'Gruplar', 'Olamayacağı saatler'],
   'Öğrenci kayıtları': ['Öğrenci no', 'Ders'],
 }
+/** Files made before these existed are still welcome. */
+const NEW_COLUMNS = ['Günde en çok saat', 'Boş gün sayısı', 'Olamayacağı saatler']
+const TEACHER_LIMIT = 'Öğretmen günde en çok (saat)'
+const GROUP_LIMIT = 'Öğrenci günde en çok (saat)'
 type TableName = keyof typeof COLUMNS
 
 const HELP = [
@@ -21,13 +25,16 @@ const HELP = [
   'Örnek satırları silip kendi verilerini yaz. Sayfa ve sütun adlarını değiştirme.',
   '',
   'Genel: Planın adı ve ders yapılan günler (virgülle ayır).',
+  '     Günde en çok kaç saat ders olabileceğini de yazabilirsin; sınır yoksa boş bırak.',
   'Saatler: Her ders saati bir satır. Öğle arası gibi uzun bir aradan önceki satıra Evet yaz.',
   'Öğretmenler: Gelemediği saatleri gün ve ders saati sırasıyla yaz. Örnek: Pazartesi 1-4; Cuma 7; Salı',
   '     (Pazartesi ilk dört ders, cuma yedinci ders ve salı bütün gün gelemiyor.)',
+  '     Günde en çok saat ve boş gün sayısı isteğe bağlıdır. Boş gün sayısı 1 ise haftada en az bir gün dersi olmaz.',
   'Mekânlar: Türü listeden seç.',
   'Gruplar: Bütün derslere birlikte giren öğrenciler. Sınıf bazı derslerde bölünüyorsa her yarıyı ayrı yaz.',
   'Dersler: Haftalık saatler 2+2+1 ise ders iki kez ikişer, bir kez bir saat yapılır.',
   '     Öğretmen, mekân ve grup adları kendi sayfalarındakilerle aynı olmalı. Birden çok grubu ; ile ayır.',
+  '     Olamayacağı saatler isteğe bağlıdır ve öğretmenlerdeki gibi yazılır.',
   'Öğrenci kayıtları: Yalnızca öğrencilerin tek tek ders seçtiği üniversiteler içindir. Her öğrencinin her dersi',
   '     bir satırdır. Bunu doldurursan Gruplar sayfasını ve sütununu boş bırak.',
   '',
@@ -77,21 +84,24 @@ export function dataWorkbook(input: PlanInput) {
     { name: 'Açıklama', widths: [110], rows: HELP.map((value, i) => [{ value, style: i ? 'plain' : 'title' }]) },
     {
       name: 'Genel',
-      widths: [20, 60],
+      widths: [30, 60],
       rows: [
         [{ value: 'Plan adı', style: 'header' }, { value: input.name, style: 'text' }],
         [{ value: 'Ders günleri', style: 'header' }, { value: input.grid.days.map(d => DAYS[d]).join(', '), style: 'text' }],
+        [{ value: TEACHER_LIMIT, style: 'header' }, { value: input.limits?.teacherHours ?? '' }],
+        [{ value: GROUP_LIMIT, style: 'header' }, { value: input.limits?.groupHours ?? '' }],
       ],
     },
     table('Saatler', [14, 14, 24],
       input.grid.periods.map((p, i) => [time(p.start), time(p.end), input.grid.breakAfter.includes(i) ? 'Evet' : '']),
       [{ column: 2, values: ['Evet'] }]),
-    table('Öğretmenler', [32, 60], input.teachers.map(t => [t.name, unavailableText(input, t.unavailable)])),
+    table('Öğretmenler', [32, 60, 20, 16], input.teachers.map(t =>
+      [t.name, unavailableText(input, t.unavailable), t.maxHours ?? '', t.freeDays ?? ''])),
     table('Mekânlar', [32, 26, 12], input.rooms.map(r => [r.name, ROOM_TYPES[r.type], r.capacity]), [{ column: 1, values: types }]),
     table('Gruplar', [32, 16], input.groups.map(g => [g.name, g.size])),
-    table('Dersler', [32, 28, 18, 26, 26, 50],
+    table('Dersler', [32, 28, 18, 26, 26, 50, 40],
       input.sections.map(s => [s.name, teacher(s.teacherId), s.meetings.join('+'), ROOM_TYPES[s.roomType],
-        room(s.preferredRoomId), s.groupIds.map(group).join('; ')]),
+        room(s.preferredRoomId), s.groupIds.map(group).join('; '), unavailableText(input, s.unavailable ?? [])]),
       [{ column: 1, values: { sheet: 'Öğretmenler' } }, { column: 3, values: types }, { column: 4, values: { sheet: 'Mekânlar' } }]),
     table('Öğrenci kayıtları', [20, 32], input.enrollments.map(e => [e.studentId, section(e.sectionId)]),
       [{ column: 1, values: { sheet: 'Dersler' } }]),
@@ -116,7 +126,7 @@ export function readDataWorkbook(data: Uint8Array): PlanInput {
 }
 
 /** One filled row of a table. */
-type Line = { where: string; value: (column: string) => ReadCell | undefined; text: (column: string) => string }
+type Line = { where: string; has: (column: string) => boolean; value: (column: string) => ReadCell | undefined; text: (column: string) => string }
 
 const textOf = (value: ReadCell | undefined) =>
   // The way it looks in a Turkish Excel, so that messages quote what people see.
@@ -137,8 +147,12 @@ class Reader {
     const teachers: Teacher[] = []
     for (const line of this.lines('Öğretmenler')) {
       const id = this.newName(line, teacherIds)
-      const unavailable = this.unavailable(line, days, periods.length)
-      if (id) teachers.push({ id, name: id, unavailable })
+      const unavailable = this.unavailable(line, 'Gelemediği saatler', days, periods.length)
+      const limits = {
+        ...(line.has('Günde en çok saat') && { maxHours: this.limit(line, 'Günde en çok saat', 1, 24) }),
+        ...(line.has('Boş gün sayısı') && { freeDays: this.limit(line, 'Boş gün sayısı', 0, 7) }),
+      }
+      if (id) teachers.push({ id, name: id, unavailable, ...limits })
     }
     const roomIds = new Map<string, string>()
     const rooms: Room[] = []
@@ -174,6 +188,7 @@ class Reader {
         roomType: this.roomType(line, 'Mekân türü'),
         preferredRoomId: this.reference(line, 'Tercih edilen mekân', roomIds, 'Mekânlar', false),
         groupIds: this.groupsOf(line, groupIds),
+        ...(line.has('Olamayacağı saatler') && { unavailable: this.unavailable(line, 'Olamayacağı saatler', days, periods.length) }),
       })
     }
 
@@ -192,8 +207,26 @@ class Reader {
     }
     return {
       name, grid: { days, periods, breakAfter }, rooms, teachers, groups, sections,
-      enrollments: [...enrollments.values()], weights: {}, pins: [],
+      enrollments: [...enrollments.values()], limits: this.limits(), weights: {}, pins: [],
     }
+  }
+
+  private limits(): Limits {
+    const limits: Limits = {}
+    for (const [key_, label] of [['teacherHours', TEACHER_LIMIT], ['groupHours', GROUP_LIMIT]] as const) {
+      const row = [...(this.sheets.find(s => key(s.name) === key('Genel'))?.rows.values() ?? [])].find(r => key(textOf(r.get(0))) === key(label))
+      if (!row) continue
+      const text = textOf(row.get(1))
+      if (text && !between(text, 1, 24)) this.problems.push(`Genel: “${label}” 1 ile 24 arasında bir tam sayı olmalı ya da boş kalmalı.`)
+      limits[key_] = text ? Number(text) : null
+    }
+    return limits
+  }
+
+  private limit(line: Line, column: string, min: number, max: number): number | null {
+    const text = line.text(column)
+    if (text && !between(text, min, max)) this.problem(line, `“${column}” ${min} ile ${max} arasında bir tam sayı olmalı ya da boş kalmalı.`)
+    return text ? Number(text) : null
   }
 
   private general(label: string): string {
@@ -257,9 +290,9 @@ class Reader {
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
   }
 
-  private unavailable(line: Line, days: Day[], periods: number): Slot[] {
+  private unavailable(line: Line, column: string, days: Day[], periods: number): Slot[] {
     const slots = new Map<string, Slot>()
-    for (const part of line.text('Gelemediği saatler').split(/[,;\n]/).map(p => p.trim())) {
+    for (const part of line.text(column).split(/[,;\n]/).map(p => p.trim())) {
       if (!part) continue
       const match = part.match(/^(\p{L}+)(?:\s+(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?)?\.?$/u)
       const day = match && dayNamed(match[1])
@@ -349,7 +382,7 @@ class Reader {
     const sheet = this.sheet(name, required)
     if (!sheet) return []
     const columns = new Map([...(sheet.rows.get(1) ?? [])].map(([index, value]) => [key(textOf(value)), index]))
-    const missing = COLUMNS[name].filter(column => !columns.has(key(column)))
+    const missing = COLUMNS[name].filter(column => !columns.has(key(column)) && !NEW_COLUMNS.includes(column))
     if (missing.length) {
       this.problems.push(`${name}: ilk satırda şu sütunlar eksik: ${missing.join(', ')}.`)
       return []
@@ -357,8 +390,8 @@ class Reader {
     return [...sheet.rows]
       .filter(([number]) => number > 1)
       .map(([number, cells]): Line => {
-        const value = (column: string) => cells.get(columns.get(key(column))!)
-        return { where: `${name}, ${number}. satır`, value, text: column => textOf(value(column)) }
+        const value = (column: string) => cells.get(columns.get(key(column)) ?? -1)
+        return { where: `${name}, ${number}. satır`, has: column => columns.has(key(column)), value, text: column => textOf(value(column)) }
       })
       .filter(line => COLUMNS[name].some(line.text))
   }
@@ -374,4 +407,5 @@ class Reader {
   }
 }
 
+const between = (text: string, min: number, max: number) => /^\d{1,2}$/.test(text) && Number(text) >= min && Number(text) <= max
 const dayNamed = (text: string) => ALL_DAYS.find(day => key(DAYS[day]) === key(text))

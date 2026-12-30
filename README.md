@@ -14,6 +14,8 @@ tarayıcıya dışarıya bağlantı kurmayı da yasaklar (`connect-src 'none'`).
 - **Az değiştirerek iyileştir:** elle taşınan dersleri yerinde tutar, kuralları olabildiğince az ders taşıyarak düzeltir
 - **Neden çözüm yok?:** veriler kurallara uyan bir programa izin vermiyorsa nedenini ve ne yapılabileceğini söyler. Yalnızca kesin olanları yazar; hiçbir neden bulamaması çözüm olduğunu kanıtlamaz
 - **Yedek:** planı program, sabit dersler ve tercihlerle birlikte tek dosyaya kaydeder, başka tarayıcıda geri açar
+- **Kurallar:** öğretmenin gelemediği ve dersin olamayacağı saatler, öğretmen ve öğrenci için günlük saat sınırı, öğretmene boş gün
+- **Yazdır / PDF:** grup, öğretmen ya da mekân başına bir sayfa
 - **Telefon ve ayarlar:** telefonda gün gün görünüm; açık ve koyu görünüm, dört renk teması, üç yazı boyutu
 - **Excel indir:** tüm dersler, ayrıca her grup, öğretmen ve mekân için yazdırılabilir haftalık sayfa
 
@@ -42,6 +44,7 @@ akışı elle başlatılır; kendiliğinden yayın yapılmaz.
 - `web/src`: arayüz (React), tarayıcıdaki kayıt ve yedekleme
 - `engine`: Java ile Timefold ve genetik algoritmalar. Siteye girmez; karşılaştırma ve doğrulama içindir. Sitenin
   çözücüsü, puanlarını Timefold'un aynı programlara verdiği puanlarla karşılaştıran testlerden geçer.
+  Ders saatleri, günlük sınırlar ve boş gün kuralları yalnızca sitededir.
 
 Java tarafı için Java 25 ve Maven gerekir: `mvn test`. Bir kural değişirse sitenin testlerindeki referans puanlar
 yeniden üretilir:

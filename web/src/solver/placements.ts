@@ -1,5 +1,5 @@
 import type { Lesson, PlanInput, Slot } from '../types'
-import { fitsDay, weightOf } from './evaluate'
+import { fitsDay, groupLimit, teacherLimit, weightOf } from './evaluate'
 import type { Problem } from './lessons'
 
 /** One unit of hard cost. Costs are single numbers, so comparing them compares the hard part first. */
@@ -47,6 +47,11 @@ export class Placements {
   private readonly attendeesOf: Int32Array[]
   private readonly lessonsOf: Int32Array[]
   private readonly gapCost: Float64Array
+  /** Their limits: hours a day, and days a week. */
+  private readonly mostHours: Float64Array
+  private readonly extraHourCost: Float64Array
+  private readonly mostDays: Float64Array
+  private readonly extraDayCost: number
   private readonly startBySlot: Int32Array
   private readonly slots: number
   private readonly periods: number
@@ -86,11 +91,13 @@ export class Placements {
     lessons.forEach((lesson, i) => {
       const section = sections.get(lesson.sectionId)!
       const away = teachers.get(section.teacherId)!.unavailable
-      const awayDuring = (slot: Slot) =>
-        away.filter(a => a.day === slot.day && a.period >= slot.period && a.period < slot.period + lesson.duration).length
+      const during = (slots: Slot[], slot: Slot) =>
+        slots.filter(a => a.day === slot.day && a.period >= slot.period && a.period < slot.period + lesson.duration).length
+      const awayDuring = (slot: Slot) => during(away, slot)
+      const closedDuring = (slot: Slot) => during(section.unavailable ?? [], slot)
       let starts: Slot[] = grid.days
         .flatMap(d => grid.periods.map((_, period) => ({ day: d, period })))
-        .filter(slot => fitsDay(input, slot.period, lesson.duration) && !awayDuring(slot))
+        .filter(slot => fitsDay(input, slot.period, lesson.duration) && !awayDuring(slot) && !closedDuring(slot))
       let rooms = input.rooms.filter(r => r.type === section.roomType && r.capacity >= lesson.studentCount)
       if (!starts.length) throw new ImpossibleLessonError('NO_TIME', section.id)
       if (!rooms.length) throw new ImpossibleLessonError('NO_ROOM', section.id)
@@ -114,6 +121,7 @@ export class Placements {
         mask.push(((1 << lesson.duration) - 1) << slot.period)
         startCost.push(
           awayDuring(slot) * cost('Teacher unavailable') +
+            closedDuring(slot) * cost('Section unavailable') +
             (fitsDay(input, slot.period, lesson.duration) ? 0 : cost('Block fits day')) +
             (old && (old.day !== slot.day || old.period !== slot.period) ? changeCost : 0),
         )
@@ -160,6 +168,16 @@ export class Placements {
       ...input.teachers.map(() => cost('Teacher gaps')),
       ...groups.map(g => cost('Student gaps') * g.size),
     ])
+    this.mostHours = Float64Array.from([...input.teachers.map(t => teacherLimit(input, t)), ...groups.map(() => groupLimit(input))])
+    this.extraHourCost = Float64Array.from([
+      ...input.teachers.map(() => cost('Teacher daily hours')),
+      ...groups.map(() => cost('Group daily hours')),
+    ])
+    this.mostDays = Float64Array.from([
+      ...input.teachers.map(t => (t.freeDays ? grid.days.length - t.freeDays : Infinity)),
+      ...groups.map(() => Infinity),
+    ])
+    this.extraDayCost = cost('Teacher free days')
     this.attendeesOf = lessons.map((l, i) =>
       Int32Array.from([attendees.get('t' + teacherOf[i])!, ...l.groupIds.map(g => attendees.get('g' + g)!)]))
     const attended: number[][] = Array.from(this.gapCost, () => [])
@@ -217,7 +235,8 @@ export class Placements {
     let cost = 0
     for (let i = 0; i < this.count; i++) cost += this.placeCost(genes, i, i)
     for (let a = 0; a < this.gapCost.length; a++) {
-      for (let day = 0; day < this.input.grid.days.length; day++) cost += this.gaps(genes, a, day)
+      for (let day = 0; day < this.input.grid.days.length; day++) cost += this.dayCost(genes, a, day)
+      cost += this.daysCost(genes, a)
     }
     return cost
   }
@@ -227,11 +246,11 @@ export class Placements {
     const oldStart = genes[2 * i]
     const n = this.count
     let before = this.placeCost(genes, i, n)
-    if (oldStart !== start) before += this.gapsAround(genes, i, this.day[oldStart], this.day[start])
+    if (oldStart !== start) before += this.daysAround(genes, i, this.day[oldStart], this.day[start])
     genes[2 * i] = start
     genes[2 * i + 1] = room
     let after = this.placeCost(genes, i, n)
-    if (oldStart !== start) after += this.gapsAround(genes, i, this.day[oldStart], this.day[start])
+    if (oldStart !== start) after += this.daysAround(genes, i, this.day[oldStart], this.day[start])
     return after - before
   }
 
@@ -256,17 +275,28 @@ export class Placements {
     return cost
   }
 
-  private gapsAround(genes: Int32Array, i: number, day: number, otherDay: number): number {
+  private daysAround(genes: Int32Array, i: number, day: number, otherDay: number): number {
     const attendees = this.attendeesOf[i]
     let cost = 0
     for (let k = 0; k < attendees.length; k++) {
-      cost += this.gaps(genes, attendees[k], day)
-      if (otherDay !== day) cost += this.gaps(genes, attendees[k], otherDay)
+      cost += this.dayCost(genes, attendees[k], day)
+      if (otherDay !== day) cost += this.dayCost(genes, attendees[k], otherDay) + this.daysCost(genes, attendees[k])
     }
     return cost
   }
 
-  private gaps(genes: Int32Array, attendee: number, onDay: number): number {
+  /** What too many days cost. */
+  private daysCost(genes: Int32Array, attendee: number): number {
+    const most = this.mostDays[attendee]
+    if (most === Infinity) return 0
+    const lessons = this.lessonsOf[attendee]
+    let days = 0
+    for (let k = 0; k < lessons.length; k++) days |= 1 << this.day[genes[2 * lessons[k]]]
+    return Math.max(0, bits(days) - most) * this.extraDayCost
+  }
+
+  /** What gaps and too many hours cost on one day. */
+  private dayCost(genes: Int32Array, attendee: number, onDay: number): number {
     const { day, mask } = this
     const lessons = this.lessonsOf[attendee]
     let busy = 0
@@ -275,11 +305,20 @@ export class Placements {
       if (day[start] === onDay) busy |= mask[start]
     }
     if (busy === 0) return 0
+    const most = this.mostHours[attendee]
+    const excess = most === Infinity ? 0 : Math.max(0, bits(busy) - most) * this.extraHourCost[attendee]
     // Shift out the free periods before the first lesson; what is left must be all ones to have no gaps.
     let rest = busy >>> (31 - Math.clz32(busy & -busy))
-    if ((rest & (rest + 1)) === 0) return 0
+    if ((rest & (rest + 1)) === 0) return excess
     let idle = 32 - Math.clz32(rest)
     for (; rest !== 0; rest &= rest - 1) idle--
-    return idle * this.gapCost[attendee]
+    return excess + idle * this.gapCost[attendee]
   }
+}
+
+/** How many bits are set. */
+function bits(mask: number): number {
+  let count = 0
+  for (; mask !== 0; mask &= mask - 1) count++
+  return count
 }

@@ -6,7 +6,17 @@ export type Period = { start: string; end: string }
 /** `breakAfter` lists the periods followed by a long break, such as lunch, that a lesson may not span. */
 export type Grid = { days: Day[]; periods: Period[]; breakAfter: number[] }
 export type Room = { id: string; name: string; capacity: number; type: RoomType }
-export type Teacher = { id: string; name: string; unavailable: Slot[] }
+export type Teacher = {
+  id: string
+  name: string
+  unavailable: Slot[]
+  /** Most hours a day; none means the plan's general limit. */
+  maxHours?: number | null
+  /** So many school days without any lesson. */
+  freeDays?: number | null
+}
+/** Most hours a day for everyone. */
+export type Limits = { teacherHours?: number | null; groupHours?: number | null }
 /** Students who attend all their lessons together. */
 export type Group = { id: string; name: string; size: number }
 export type Section = {
@@ -18,6 +28,8 @@ export type Section = {
   roomType: RoomType
   preferredRoomId: string | null
   groupIds: string[]
+  /** When this lesson may not take place, whoever is there. */
+  unavailable?: Slot[]
 }
 /** What one breach of a rule costs. Any hard cost makes the timetable invalid. */
 export type Weight = { hard: number; soft: number }
@@ -33,6 +45,7 @@ export type PlanInput = {
   groups: Group[]
   sections: Section[]
   enrollments: { studentId: string; sectionId: string }[]
+  limits?: Limits
   /** Replaces default rule weights. */
   weights: Record<string, Weight>
   pins: Pin[]
@@ -48,7 +61,12 @@ export type Lesson = Slot & {
   duration: number
   pinned: boolean
 }
-export type Violation = { rule: string; lessonIds: string[] }
+export type Violation = {
+  rule: string
+  lessonIds: string[]
+  /** Whom it concerns, when that is more to the point than the lessons. */
+  detail?: string
+}
 export type Timetable = {
   valid: boolean
   costs: (Weight & { rule: string })[]

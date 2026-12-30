@@ -76,6 +76,15 @@ const readSlot = (s: Json) => ({ day: day(s.day), period: whole(s.period, 0, MOS
 /** Of a lesson or a pin. The rest of a lesson follows from the input. */
 const readPlace = (p: Json) => ({ ...readSlot(p), id: text(p.id ?? p.lessonId), roomId: text(p.roomId) })
 
+/** Backups made before a field existed do not have it. */
+const optional = (key: string, value: unknown, min: number, max: number) =>
+  value === undefined ? {} : { [key]: value === null ? null : whole(value, min, max) }
+
+function readLimits(raw: Json) {
+  check(raw && typeof raw === 'object')
+  return { ...optional('teacherHours', raw.teacherHours, 1, MOST_PERIODS), ...optional('groupHours', raw.groupHours, 1, MOST_PERIODS) }
+}
+
 function readInput(raw: Json): PlanInput {
   check(raw && typeof raw === 'object')
   const grid = raw.grid as Json
@@ -90,7 +99,8 @@ function readInput(raw: Json): PlanInput {
       breakAfter: list(grid.breakAfter, p => whole(p, 0, MOST_PERIODS)),
     },
     rooms: list(raw.rooms, r => ({ id: text(r.id), name: text(r.name), capacity: whole(r.capacity, 1, 1e6), type: roomType(r.type) })),
-    teachers: list(raw.teachers, t => ({ id: text(t.id), name: text(t.name), unavailable: list(t.unavailable, readSlot) })),
+    teachers: list(raw.teachers, t => ({ id: text(t.id), name: text(t.name), unavailable: list(t.unavailable, readSlot),
+      ...optional('maxHours', t.maxHours, 1, MOST_PERIODS), ...optional('freeDays', t.freeDays, 0, 7) })),
     groups: list(raw.groups, g => ({ id: text(g.id), name: text(g.name), size: whole(g.size, 1, 1e6) })),
     sections: list(raw.sections, s => ({
       id: text(s.id),
@@ -100,8 +110,10 @@ function readInput(raw: Json): PlanInput {
       roomType: roomType(s.roomType),
       preferredRoomId: s.preferredRoomId === null ? null : text(s.preferredRoomId),
       groupIds: [...new Set(list(s.groupIds, text))],
+      ...(s.unavailable !== undefined && { unavailable: list(s.unavailable, readSlot) }),
     })),
     enrollments: list(raw.enrollments, e => ({ studentId: text(e.studentId), sectionId: text(e.sectionId) })),
+    ...(raw.limits !== undefined && { limits: readLimits(raw.limits as Json) }),
     weights: Object.fromEntries(ADJUSTABLE_RULES.filter(rule => Object.hasOwn(weights, rule)).map(rule =>
       [rule, { hard: whole(weights[rule].hard, 0, 1), soft: whole(weights[rule].soft, 0, 1000) }])),
     pins: list(raw.pins, readPlace).map(({ id, ...place }) => ({ lessonId: id, ...place })),
